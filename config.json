@@ -5,10 +5,14 @@
       "buttons": [
         {
           "action": {
-            "domain": "light",
-            "entity_id": "light.bed",
-            "service": "toggle",
-            "type": "ha"
+            "action": "service",
+            "addon": "homeassistant",
+            "params": {
+              "domain": "light",
+              "entity_id": "light.bed",
+              "service": "toggle"
+            },
+            "type": "addon"
           },
           "icon": "\ud83d\udca1",
           "id": "b1",
@@ -16,8 +20,12 @@
         },
         {
           "action": {
-            "entity_id": "scene.movie_night",
-            "type": "ha_scene"
+            "action": "scene",
+            "addon": "homeassistant",
+            "params": {
+              "entity_id": "scene.movie_night"
+            },
+            "type": "addon"
           },
           "icon": "\ud83c\udfac",
           "id": "b2",
@@ -25,8 +33,12 @@
         },
         {
           "action": {
-            "entity_id": "script.good_night",
-            "type": "ha_script"
+            "action": "script",
+            "addon": "homeassistant",
+            "params": {
+              "entity_id": "script.good_night"
+            },
+            "type": "addon"
           },
           "icon": "\ud83c\udf19",
           "id": "b3",
@@ -89,13 +101,17 @@
       "buttons": [
         {
           "action": {
-            "data": {
-              "color_name": "blue"
+            "action": "service",
+            "addon": "homeassistant",
+            "params": {
+              "data": {
+                "color_name": "blue"
+              },
+              "domain": "light",
+              "entity_id": "light.bed",
+              "service": "turn_on"
             },
-            "domain": "light",
-            "entity_id": "light.bed",
-            "service": "turn_on",
-            "type": "ha"
+            "type": "addon"
           },
           "icon": "\ud83d\udd35",
           "id": "l1",
@@ -103,10 +119,14 @@
         },
         {
           "action": {
-            "domain": "light",
-            "entity_id": "light.bed",
-            "service": "turn_off",
-            "type": "ha"
+            "action": "service",
+            "addon": "homeassistant",
+            "params": {
+              "domain": "light",
+              "entity_id": "light.bed",
+              "service": "turn_off"
+            },
+            "type": "addon"
           },
           "icon": "\u26ab",
           "id": "l2",

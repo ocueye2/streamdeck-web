@@ -1,6 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=StreamDeck Web
+Version=1.0
+X-AppImage-Version=1.0.0
 Comment=Web-based Stream Deck — control this computer from any tablet, phone, or browser
 Exec=streamdeck-web
 Icon=streamdeck-web

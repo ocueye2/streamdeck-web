@@ -40,6 +40,23 @@ ICON_CACHE_DIR = DATA_DIR / "icons" / "mdi"  # cached Material Design Icons SVGs
 DEFAULT_CONFIG = BASE / "config.json"
 DEFAULT_ADDONS = BASE / "addons"
 
+def _app_version():
+    """Release version, from the VERSION file next to the app (bundled
+    into the AppImage by the PyInstaller spec). Shelly on CachyOS compares
+    this — via the desktop file's X-AppImage-Version= — against GitHub
+    releases to offer updates, so bump VERSION (and the desktop file) to
+    release."""
+    for candidate in (BASE / "VERSION", Path(__file__).parent / "VERSION"):
+        try:
+            v = candidate.read_text().strip()
+            if v:
+                return v
+        except Exception:
+            pass
+    return "0.0.0-dev"
+
+VERSION = _app_version()
+
 def _seed_data_dir():
     # First run of a frozen build: copy the bundled defaults so the user
     # starts with the Home/Lights/Media menus and the example addon.
@@ -524,11 +541,12 @@ def mdi_svg(name):
 
 @app.route("/health")
 def health():
-    return jsonify({"ok": True, "menus": len(load_config().get("menus", [])),
+    return jsonify({"ok": True, "version": VERSION,
+                    "menus": len(load_config().get("menus", [])),
                     "addons": len(load_addons())})
 
 def _run_console(a):
-    print(f"StreamDeck Web on http://{a.host}:{a.port}  (open this from your tablet)")
+    print(f"StreamDeck Web v{VERSION} on http://{a.host}:{a.port}  (open this from your tablet)")
     print(f"Config/addons: {DATA_DIR}  ({len(load_addons())} addons installed)")
     app.run(host=a.host, port=a.port, debug=False)
 
@@ -552,10 +570,11 @@ if __name__ == "__main__":
 
     def _info():
         try:
-            return {"menus": len(load_config().get("menus", [])),
+            return {"version": VERSION,
+                    "menus": len(load_config().get("menus", [])),
                     "addons": len(load_addons())}
         except Exception:
-            return {}
+            return {"version": VERSION}
 
     if a.gui or (not a.no_gui and _gui_available()):
         try:

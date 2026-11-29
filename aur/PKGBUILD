@@ -1,0 +1,35 @@
+# Maintainer: ocueye2 <https://github.com/ocueye2>
+# StreamDeck Web — AppImage release build, packaged for Arch/CachyOS.
+# Shelly tracks this package like any AUR package; the AppImage itself is
+# also directly tracked by Shelly via the GitHub releases feed
+# (ocueye2/streamdeck-web), thanks to its embedded update info + .zsync.
+# To submit: copy this folder to a fresh AUR repo named `streamdeck-web`
+# (needs an AUR account + SSH key), run `updpkgsums` once the release
+# exists, then `makepkg --printsrcinfo > .SRCINFO` and push.
+pkgname=streamdeck-web
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Web-based Stream Deck — control this computer from any tablet, phone, or browser"
+arch=('x86_64')
+url="https://github.com/ocueye2/streamdeck-web"
+license=('custom')
+depends=('fuse2')
+source=("StreamDeck-Web-${pkgver}-x86_64.AppImage::https://github.com/ocueye2/streamdeck-web/releases/download/v${pkgver}/StreamDeck-Web-${pkgver}-x86_64.AppImage"
+        "streamdeck-web.desktop::https://raw.githubusercontent.com/ocueye2/streamdeck-web/v${pkgver}/appimage/streamdeck-web.desktop")
+# Filled in from the published v1.0.0 release assets (`updpkgsums`).
+sha256sums=('SKIP'
+            'SKIP')
+
+package() {
+  install -Dm755 "StreamDeck-Web-${pkgver}-x86_64.AppImage" \
+    "$pkgdir/opt/streamdeck-web/StreamDeck-Web-${pkgver}-x86_64.AppImage"
+  # Point the desktop file at the installed AppImage.
+  sed -e "s|^Exec=.*|Exec=/opt/streamdeck-web/StreamDeck-Web-${pkgver}-x86_64.AppImage|" \
+    streamdeck-web.desktop > streamdeck-web.desktop.fixed
+  install -Dm644 streamdeck-web.desktop.fixed \
+    "$pkgdir/usr/share/applications/streamdeck-web.desktop"
+  # The icon rides inside the AppImage.
+  "./StreamDeck-Web-${pkgver}-x86_64.AppImage" --appimage-extract streamdeck-web.png >/dev/null
+  install -Dm644 squashfs-root/streamdeck-web.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/streamdeck-web.png"
+}

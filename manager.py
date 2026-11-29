@@ -163,7 +163,12 @@ def run_manager(flask_app, host, port, data_dir, info_fn):
     controller = ServerController(flask_app, host, port)
 
     root = tk.Tk()
-    root.title("StreamDeck Web")
+    _ver = ""
+    try:
+        _ver = (info_fn() or {}).get("version", "")
+    except Exception:
+        pass
+    root.title(f"StreamDeck Web v{_ver}" if _ver else "StreamDeck Web")
     root.geometry("520x430")
     root.minsize(460, 380)
 
@@ -200,7 +205,8 @@ def run_manager(flask_app, host, port, data_dir, info_fn):
             toggle_btn.config(text="Start server")
         try:
             info = info_fn() or {}
-            info_var.set(f"{info.get('menus', '?')} menus · "
+            ver = f"v{info['version']} · " if info.get("version") else ""
+            info_var.set(f"{ver}{info.get('menus', '?')} menus · "
                          f"{info.get('addons', '?')} addons · "
                          f"data: {data_dir}")
         except Exception:

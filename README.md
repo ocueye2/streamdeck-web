@@ -16,14 +16,15 @@ No HA? It still works — command buttons and addons run, HA buttons report "not
 
 A single portable file — no install, no Docker needed. Grab it from
 [Releases](https://github.com/ocueye2/streamdeck-web/releases) (every `v*`
-tag) or from the `Build AppImage` workflow run (Artifacts), or build it
+tag — files are versioned, e.g. `StreamDeck-Web-1.0.0-x86_64.AppImage`)
+or from the `Build AppImage` workflow run (Artifacts), or build it
 yourself:
 
 ```bash
 bash appimage/build-appimage.sh
-chmod +x StreamDeck-Web-x86_64.AppImage
-HA_URL=http://homeassistant.local:8123 HA_TOKEN=your-long-lived-token ./StreamDeck-Web-x86_64.AppImage
-# flags work too: ./StreamDeck-Web-x86_64.AppImage --port 8120 --host 0.0.0.0
+chmod +x StreamDeck-Web-1.0.0-x86_64.AppImage
+HA_URL=http://homeassistant.local:8123 HA_TOKEN=your-long-lived-token ./StreamDeck-Web-1.0.0-x86_64.AppImage
+# flags work too: ./StreamDeck-Web-1.0.0-x86_64.AppImage --port 8120 --host 0.0.0.0
 # then open http://<that-computer-ip>:8120 from your tablet
 ```
 
@@ -31,6 +32,27 @@ Your config and addons live outside the read-only image, in
 `~/.config/streamdeck-web/` (or `$STREAMDECK_DATA_DIR`). First run copies
 the bundled defaults there (Home / Lights / Media menus + example addon);
 the in-UI editor saves back to that folder. Delete it to reset to defaults.
+
+## CachyOS (Shelly) — auto-updates
+
+On CachyOS, Shelly (the pre-installed package manager) can keep
+StreamDeck Web updated automatically. It tracks the GitHub releases feed
+and compares the `X-AppImage-Version` in the app's desktop file against
+the latest release; release assets are versioned
+(`StreamDeck-Web-1.0.0-x86_64.AppImage`) and ship with a `.zsync` file
+plus embedded update info for delta updates.
+
+In Shelly: **AppImages → add → Repository**, enter
+`ocueye2/streamdeck-web`, install the AppImage. After that, Shelly's
+AppImage page (and Upgrade All) offers new releases as they are tagged.
+The app shows its version in the manager window title and in the web UI
+status bar, and `/health` reports it.
+
+Prefer a native package? `aur/` holds a PKGBUILD that installs the
+release AppImage system-wide (`/opt/streamdeck-web`, desktop file +
+icon). It is not on the AUR yet — submitting it needs an AUR account;
+see the note at the top of `aur/PKGBUILD`. Once it is on the AUR, Shelly
+updates it like any other AUR package.
 
 ## Desktop manager window
 
@@ -92,10 +114,12 @@ docker run -d --name streamdeck-web -p 8120:8120 \
 ## GitHub Actions
 
 - **Build AppImage** (`.github/workflows/appimage.yml`): runs the tests, then
-  builds `StreamDeck-Web-x86_64.AppImage` with `appimage/build-appimage.sh`
-  (PyInstaller → AppDir → appimagetool → `/health` smoke test). The file is
-  uploaded as a run artifact on every push to `main`, and attached to the
-  GitHub Release on `v*` tags.
+  builds `StreamDeck-Web-<version>-x86_64.AppImage` with `appimage/build-appimage.sh`
+  (PyInstaller → AppDir → appimagetool → `/health` smoke test). The file —
+  plus its `.zsync` — is uploaded as a run artifact on every push to `main`,
+  and attached to the GitHub Release on `v*` tags. The AppImage carries
+  embedded update info (`gh-releases-zsync`) so Shelly on CachyOS can track
+  releases.
 - **Build and publish Docker image** (`.github/workflows/docker.yml`): runs
   the tests, then builds and pushes to `ghcr.io/ocueye2/streamdeck-web`
   (`:latest` on `main`, `:vX.Y.Z` and `:sha-…` on tags).
@@ -129,6 +153,22 @@ Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/
 - `templates/index.html` — the whole UI (swipe nav, grid, editor, icon picker)
 - `config.json` — menus, buttons, columns (edited in the UI)
 - `addons/` — addon plugins
+- `VERSION` — release version (single source of truth; the desktop file,
+  AppImage name, and `/health` all read it)
+- `aur/` — AUR PKGBUILD (+ `.SRCINFO`) installing the release AppImage
+
+## Releasing a new version
+
+1. Bump `VERSION` (e.g. `1.1.0`) and the `X-AppImage-Version=` line in
+   `appimage/streamdeck-web.desktop` to match — the tests enforce this.
+2. Commit and push to `main`.
+3. Tag it and push the tag: `git tag v1.1.0 && git push origin v1.1.0`
+   (or create the release in the GitHub web UI). CI builds the AppImage +
+   `.zsync` and the Docker image, and attaches the AppImage to the
+   `v1.1.0` release.
+4. Shelly on CachyOS picks the new release up from the GitHub feed.
+   If the AUR package is live, bump `pkgver` in `aur/PKGBUILD`,
+   run `updpkgsums`, regenerate `.SRCINFO`, and push the AUR repo.
 
 ## Tests
 

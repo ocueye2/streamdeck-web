@@ -45,7 +45,7 @@ dialog label{font-size:13px;color:var(--muted)}
 .row button.primary{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
 .danger{color:#f87171!important}
 </style></head><body>
-<div id="statusbar"><span id="clock">--:--</span><span class="sb-right"><span id="dateline"></span><span id="battery"></span></span></div>
+<div id="statusbar"><span id="clock">--:--</span><span class="sb-right"><span id="appversion"></span><span id="dateline"></span><span id="battery"></span></span></div>
 <header>
   <div><h1 id="title">…</h1><div class="sub" id="sub"></div></div>
   <div class="topbtns">
@@ -180,6 +180,7 @@ document.addEventListener('touchend',e=>{ if(sx==null) return; const dx=e.change
   if(Math.max(Math.abs(dx),Math.abs(dy))<60) return;
   if(Math.abs(dx)>Math.abs(dy)) go(dx<0?'right':'left'); else go(dy<0?'down':'up'); sx=sy=null; },{passive:true});
 function tickClock(){const d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});document.getElementById('dateline').textContent=d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}
+fetch('/health').then(r=>r.json()).then(h=>{if(h.version)document.getElementById('appversion').textContent='v'+h.version;}).catch(()=>{});
 if(navigator.getBattery) navigator.getBattery().then(b=>{const upd=()=>{document.getElementById('battery').textContent='🔋 '+Math.round(b.level*100)+'%'+(b.charging?' ⚡':'');};b.addEventListener('levelchange',upd);b.addEventListener('chargingchange',upd);upd();}).catch(()=>{});
 tickClock(); setInterval(tickClock,10000);
 load();

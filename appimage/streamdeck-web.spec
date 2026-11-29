@@ -16,6 +16,7 @@ a = Analysis(
     binaries=[],
     datas=[
         (os.path.join(ROOT, "templates"), "templates"),
+        (os.path.join(ROOT, "VERSION"), "."),
         (os.path.join(ROOT, "static"), "static"),
         (os.path.join(ROOT, "config.json"), "."),
         (os.path.join(ROOT, "addons"), "addons"),

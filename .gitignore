@@ -6,6 +6,7 @@ __pycache__/
 dist/
 build/
 *.AppImage
+*.zsync
 StreamDeckWeb.AppDir/
 squashfs-root/
 .appimagetool.AppImage
