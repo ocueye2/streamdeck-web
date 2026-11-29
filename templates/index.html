@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>StreamDeck Web</title>
+<style>
+:root{--bg:#0b0e14;--card:#1a2030;--card2:#232c42;--text:#eef2ff;--muted:#8b96b0;--accent:#5b8cff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;height:100dvh}
+header{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px 8px}
+h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em}
+.sub{color:var(--muted);font-size:13px;margin-top:4px}
+.topbtns{display:flex;gap:8px}
+button.chip{background:var(--card);color:var(--text);border:1px solid #2c3852;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
+button.chip.on{background:var(--accent);border-color:var(--accent)}
+#navhint{color:var(--muted);font-size:12px;text-align:center;padding:4px}
+#grid{display:grid;gap:12px;padding:12px 16px 20px;overflow-y:auto;height:calc(100dvh - 110px)}
+.btn{background:var(--card);border:1px solid #2c3852;border-radius:18px;min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;user-select:none;touch-action:manipulation}
+.btn:active{background:var(--card2);transform:scale(.97)}
+.btn .icon{font-size:38px;line-height:1}
+.btn .label{font-size:14px;font-weight:600;text-align:center;padding:0 6px}
+.btn.add{border-style:dashed;color:var(--muted)}
+.edge{position:fixed;top:50%;transform:translateY(-50%);background:rgba(26,32,48,.85);border:1px solid #2c3852;color:#fff;width:44px;height:64px;border-radius:12px;font-size:20px;z-index:5}
+#left{left:6px}#right{right:6px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;border:1px solid #374151;padding:10px 16px;border-radius:999px;font-size:14px;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;z-index:20}
+dialog{background:#141a28;color:var(--text);border:1px solid #2c3852;border-radius:16px;max-width:520px;width:92vw;padding:20px}
+dialog input,dialog select,dialog textarea{width:100%;background:#0f1420;color:var(--text);border:1px solid #2c3852;border-radius:10px;padding:10px;margin:6px 0 12px;font-size:15px}
+dialog label{font-size:13px;color:var(--muted)}
+.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:6px 0 12px}
+.icons span{font-size:24px;text-align:center;padding:6px;border-radius:10px;cursor:pointer;background:#0f1420}
+.icons span.sel{outline:2px solid var(--accent)}
+.row{display:flex;gap:8px;justify-content:flex-end}
+.row button{padding:10px 16px;border-radius:10px;border:1px solid #2c3852;background:var(--card);color:var(--text);cursor:pointer}
+.row button.primary{background:var(--accent);border-color:var(--accent)}
+.danger{color:#f87171!important}
+</style></head><body>
+<header>
+  <div><h1 id="title">…</h1><div class="sub" id="sub"></div></div>
+  <div class="topbtns">
+    <button class="chip" id="haChip" title="Home Assistant">HA: …</button>
+    <button class="chip" id="editBtn">✏️ Edit</button>
+  </div>
+</header>
+<div id="navhint">Swipe ← → ↑ ↓ or use arrow keys to change menu</div>
+<button class="edge" id="left">‹</button>
+<button class="edge" id="right">›</button>
+<main id="grid"></main>
+<div id="toast"></div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm">
+  <h3 style="margin:0 0 10px" id="dlgTitle">Edit button</h3>
+  <label>Label</label><input id="fLabel">
+  <label>Icon — tap one</label><div class="icons" id="fIcons"></div>
+  <label>Action type</label>
+  <select id="fType">
+    <option value="ha">Home Assistant service</option>
+    <option value="ha_scene">Home Assistant scene</option>
+    <option value="ha_script">Home Assistant script</option>
+    <option value="command">Run command</option>
+    <option value="addon">Addon</option>
+    <option value="navigate">Go to menu (direction)</option>
+    <option value="url">Open URL</option>
+  </select>
+  <div id="fHa">
+    <label>Domain (light, switch, media_player…)</label><input id="fDomain" value="light">
+    <label>Service (toggle, turn_on, turn_off)</label><input id="fService" value="toggle">
+    <label>Entity ID</label><input id="fEntity" placeholder="light.bed">
+  </div>
+  <div id="fCmd" hidden><label>Command (runs on the server device)</label><input id="fCmdIn" placeholder="playerctl play-pause"></div>
+  <div id="fAddon" hidden><label>Addon / Action</label><input id="fAddonIn" placeholder="example_addon / hello"></div>
+  <div id="fNav" hidden><label>Direction</label><select id="fNavIn"><option>up</option><option>down</option><option>left</option><option>right</option></select></div>
+  <div id="fUrl" hidden><label>URL</label><input id="fUrlIn" placeholder="https://…"></div>
+  <div class="row">
+    <button type="button" class="danger" id="delBtn">Delete</button>
+    <button type="button" id="cancelBtn">Cancel</button>
+    <button type="button" class="primary" id="saveBtn">Save</button>
+  </div>
+</form></dialog>
+
+<script>
+let cfg={menus:[],columns:4}, cur=null, edit=false, editing=null, selIcon='💡';
+const ICONS=['💡','🔵','🔴','🟢','🎬','🌙','🔒','🔊','🔇','⏯️','⏭️','⏮️','🏠','🚪','🌡️','💨','📺','🎵','🎮','💻','🔌','🚗','☕','⏰','📷','🔔','✨','⚡','🧹','🌡️','👋','➡️','⬅️','⬆️','⬇️','⭐','❤️'];
+async function load(){cfg=await (await fetch('/api/config')).json(); if(!cur) cur=cfg.menus[0]; render(); const ha=await (await fetch('/api/ha/configured')).json(); document.getElementById('haChip').textContent='HA: '+(ha.configured?'✓':'not set');}
+function menuAt(x,y){return cfg.menus.find(m=>m.x===x&&m.y===y)}
+function go(dir){ if(!cur) return; const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[dir]; const n=menuAt(cur.x+d[0],cur.y+d[1]); if(n){cur=n; render();} else toast('No menu that way'); }
+function toast(t){const e=document.getElementById('toast'); e.textContent=t; e.style.display='block'; setTimeout(()=>e.style.display='none',2200);}
+function render(){
+  document.getElementById('title').textContent=cur?cur.title:'No menus';
+  const neigh=[]; if(menuAt(cur.x,cur.y-1))neigh.push('↑'); if(menuAt(cur.x,cur.y+1))neigh.push('↓'); if(menuAt(cur.x-1,cur.y))neigh.push('←'); if(menuAt(cur.x+1,cur.y))neigh.push('→');
+  document.getElementById('sub').textContent=(cur?cur.buttons.length+' buttons':'')+(neigh.length?' · Menus: '+neigh.join(' '):'');
+  document.getElementById('left').style.display=menuAt(cur.x-1,cur.y)?'':'none';
+  document.getElementById('right').style.display=menuAt(cur.x+1,cur.y)?'':'none';
+  const g=document.getElementById('grid'); g.style.gridTemplateColumns=`repeat(${cfg.columns||4},1fr)`;
+  g.innerHTML='';
+  (cur?cur.buttons:[]).forEach(b=>{
+    const d=document.createElement('div'); d.className='btn';
+    d.innerHTML=`<div class="icon">${b.icon||'🔘'}</div><div class="label">${b.label||''}</div>`;
+    d.onclick=()=> edit?openEdit(b):press(b);
+    g.appendChild(d);
+  });
+  if(edit){ const a=document.createElement('div'); a.className='btn add'; a.textContent='+ Add button'; a.onclick=()=>openEdit(null); g.appendChild(a);
+    const m=document.createElement('div'); m.className='btn add'; m.textContent='+ Add menu'; m.onclick=addMenu; g.appendChild(m); }
+}
+async function press(b){
+  if(navigator.vibrate) navigator.vibrate(10);
+  const r=await fetch('/api/press',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:b.action})});
+  const j=await r.json();
+  if(j.navigate){ go(j.navigate); return; }
+  if(j.open_url){ window.open(j.open_url,'_blank'); return; }
+  toast(j.ok?(j.message||j.stdout||'Done'):(j.error||'Failed'));
+}
+function addMenu(){
+  const title=prompt('New menu title?'); if(!title) return;
+  const xs=cfg.menus.map(m=>m.x), ys=cfg.menus.map(m=>m.y);
+  const m={id:'m'+Date.now(),title,x:Math.max(...xs,0)+1,y:0,buttons:[]};
+  cfg.menus.push(m); save(); cur=m; render();
+}
+async function save(){ await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)}); }
+function openEdit(b){
+  editing=b; selIcon=b?b.icon:'💡';
+  document.getElementById('dlgTitle').textContent=b?'Edit button':'New button';
+  document.getElementById('fLabel').value=b?b.label:'';
+  document.getElementById('fIcons').innerHTML=ICONS.map(i=>`<span class="${i===selIcon?'sel':''}" data-i="${i}">${i}</span>`).join('');
+  document.querySelectorAll('#fIcons span').forEach(s=>s.onclick=()=>{selIcon=s.dataset.i; document.querySelectorAll('#fIcons span').forEach(x=>x.classList.toggle('sel',x===s));});
+  const a=b?b.action:{type:'ha'};
+  document.getElementById('fType').value=a.type||'ha';
+  document.getElementById('fDomain').value=a.domain||'light';
+  document.getElementById('fService').value=a.service||'toggle';
+  document.getElementById('fEntity').value=a.entity_id||'';
+  document.getElementById('fCmdIn').value=a.command||'';
+  document.getElementById('fAddonIn').value=(a.addon?a.addon+' / '+a.action:'');
+  document.getElementById('fUrlIn').value=a.url||'';
+  document.getElementById('delBtn').style.display=b?'':'none';
+  syncType(); document.getElementById('dlg').showModal();
+}
+function syncType(){ const t=document.getElementById('fType').value;
+  document.getElementById('fHa').hidden=!['ha','ha_scene','ha_script'].includes(t);
+  document.getElementById('fCmd').hidden=t!=='command';
+  document.getElementById('fAddon').hidden=t!=='addon';
+  document.getElementById('fNav').hidden=t!=='navigate';
+  document.getElementById('fUrl').hidden=t!=='url';
+  document.getElementById('fDomain').parentElement.style.display=t==='ha'?'':'none';
+  document.getElementById('fService').parentElement.style.display=t==='ha'?'':'none';
+}
+document.getElementById('fType').onchange=syncType;
+document.getElementById('cancelBtn').onclick=()=>document.getElementById('dlg').close();
+document.getElementById('delBtn').onclick=async()=>{ cur.buttons=cur.buttons.filter(x=>x!==editing); await save(); document.getElementById('dlg').close(); render(); };
+document.getElementById('saveBtn').onclick=async()=>{
+  const t=document.getElementById('fType').value; let action={type:t};
+  if(t==='ha'){action.domain=document.getElementById('fDomain').value; action.service=document.getElementById('fService').value; action.entity_id=document.getElementById('fEntity').value;}
+  if(t==='ha_scene'||t==='ha_script'){action.entity_id=document.getElementById('fEntity').value;}
+  if(t==='command'){action.command=document.getElementById('fCmdIn').value;}
+  if(t==='addon'){const p=document.getElementById('fAddonIn').value.split('/'); action.addon=(p[0]||'').trim(); action.action=(p[1]||'').trim();}
+  if(t==='navigate'){action.direction=document.getElementById('fNavIn').value;}
+  if(t==='url'){action.url=document.getElementById('fUrlIn').value;}
+  const btn=editing||{id:'b'+Date.now()};
+  btn.label=document.getElementById('fLabel').value||'Button'; btn.icon=selIcon; btn.action=action;
+  if(!editing) cur.buttons.push(btn);
+  await save(); document.getElementById('dlg').close(); render();
+};
+document.getElementById('editBtn').onclick=e=>{edit=!edit; e.target.classList.toggle('on',edit); e.target.textContent=edit?'✓ Done':'✏️ Edit'; render();};
+document.getElementById('left').onclick=()=>go('left');
+document.getElementById('right').onclick=()=>go('right');
+document.addEventListener('keydown',e=>{ if(e.key==='ArrowUp')go('up'); if(e.key==='ArrowDown')go('down'); if(e.key==='ArrowLeft')go('left'); if(e.key==='ArrowRight')go('right'); });
+let sx,sy;
+document.addEventListener('touchstart',e=>{sx=e.touches[0].clientX; sy=e.touches[0].clientY;},{passive:true});
+document.addEventListener('touchend',e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy;
+  if(Math.max(Math.abs(dx),Math.abs(dy))<60) return;
+  if(Math.abs(dx)>Math.abs(dy)) go(dx<0?'right':'left'); else go(dy<0?'down':'up'); sx=sy=null; },{passive:true});
+load();
+</script></body></html>

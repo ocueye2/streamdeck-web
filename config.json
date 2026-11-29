@@ -1,0 +1,166 @@
+{
+  "columns": 4,
+  "menus": [
+    {
+      "buttons": [
+        {
+          "action": {
+            "domain": "light",
+            "entity_id": "light.bed",
+            "service": "toggle",
+            "type": "ha"
+          },
+          "icon": "\ud83d\udca1",
+          "id": "b1",
+          "label": "Bed Light"
+        },
+        {
+          "action": {
+            "entity_id": "scene.movie_night",
+            "type": "ha_scene"
+          },
+          "icon": "\ud83c\udfac",
+          "id": "b2",
+          "label": "Movie Night"
+        },
+        {
+          "action": {
+            "entity_id": "script.good_night",
+            "type": "ha_script"
+          },
+          "icon": "\ud83c\udf19",
+          "id": "b3",
+          "label": "Good Night"
+        },
+        {
+          "action": {
+            "direction": "right",
+            "type": "navigate"
+          },
+          "icon": "\u27a1\ufe0f",
+          "id": "b4",
+          "label": "Lights \u2192"
+        },
+        {
+          "action": {
+            "command": "loginctl lock-session",
+            "type": "command"
+          },
+          "icon": "\ud83d\udd12",
+          "id": "b5",
+          "label": "Lock PC"
+        },
+        {
+          "action": {
+            "command": "pactl set-sink-volume @DEFAULT_SINK@ +5%",
+            "type": "command"
+          },
+          "icon": "\ud83d\udd0a",
+          "id": "b6",
+          "label": "Volume Up"
+        },
+        {
+          "action": {
+            "action": "hello",
+            "addon": "example_addon",
+            "params": {},
+            "type": "addon"
+          },
+          "icon": "\ud83d\udc4b",
+          "id": "b7",
+          "label": "Hello"
+        },
+        {
+          "action": {
+            "direction": "down",
+            "type": "navigate"
+          },
+          "icon": "\u2b07\ufe0f",
+          "id": "b8",
+          "label": "Media \u2193"
+        }
+      ],
+      "id": "home",
+      "title": "Home",
+      "x": 0,
+      "y": 0
+    },
+    {
+      "buttons": [
+        {
+          "action": {
+            "data": {
+              "color_name": "blue"
+            },
+            "domain": "light",
+            "entity_id": "light.bed",
+            "service": "turn_on",
+            "type": "ha"
+          },
+          "icon": "\ud83d\udd35",
+          "id": "l1",
+          "label": "Bed Blue"
+        },
+        {
+          "action": {
+            "domain": "light",
+            "entity_id": "light.bed",
+            "service": "turn_off",
+            "type": "ha"
+          },
+          "icon": "\u26ab",
+          "id": "l2",
+          "label": "Bed Off"
+        },
+        {
+          "action": {
+            "direction": "left",
+            "type": "navigate"
+          },
+          "icon": "\u2b05\ufe0f",
+          "id": "l3",
+          "label": "\u2190 Home"
+        }
+      ],
+      "id": "lights",
+      "title": "Lights",
+      "x": 1,
+      "y": 0
+    },
+    {
+      "buttons": [
+        {
+          "action": {
+            "command": "playerctl play-pause",
+            "type": "command"
+          },
+          "icon": "\u23ef\ufe0f",
+          "id": "m1",
+          "label": "Play / Pause"
+        },
+        {
+          "action": {
+            "command": "playerctl next",
+            "type": "command"
+          },
+          "icon": "\u23ed\ufe0f",
+          "id": "m2",
+          "label": "Next"
+        },
+        {
+          "action": {
+            "direction": "up",
+            "type": "navigate"
+          },
+          "icon": "\u2b06\ufe0f",
+          "id": "m3",
+          "label": "\u2191 Home"
+        }
+      ],
+      "id": "media",
+      "title": "Media",
+      "x": 0,
+      "y": 1
+    }
+  ]
+}
