@@ -1,0 +1,5 @@
+# Keeps this empty directory in git.
+# Flask serves static/ and both the Dockerfile (COPY static/) and the
+# PyInstaller spec (datas) expect the directory to exist — git does not
+# track empty directories, so without this file the CI builds fail with
+# "/static: not found".
