@@ -1,0 +1,8 @@
+#!/bin/sh
+# AppRun — entry point when the .AppImage is executed.
+# The image itself is read-only, so config/addons live in
+# ~/.config/streamdeck-web (or $STREAMDECK_DATA_DIR) — see app.py.
+set -e
+HERE="$(dirname "$(readlink -f "$0")")"
+export STREAMDECK_DATA_DIR="${STREAMDECK_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/streamdeck-web}"
+exec "$HERE/usr/bin/streamdeck-web" "$@"

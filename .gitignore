@@ -2,3 +2,10 @@
 __pycache__/
 *.pyc
 .env
+# AppImage build outputs
+dist/
+build/
+*.AppImage
+StreamDeckWeb.AppDir/
+squashfs-root/
+.appimagetool.AppImage

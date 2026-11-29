@@ -12,6 +12,26 @@ HA_URL=http://homeassistant.local:8123 HA_TOKEN=your-long-lived-token python3 ap
 
 No HA? It still works — command buttons and addons run, HA buttons report "not configured" until you set `HA_URL` / `HA_TOKEN`. The token stays server-side only, never sent to the browser.
 
+## AppImage (Linux desktop)
+
+A single portable file — no install, no Docker needed. Grab it from
+[Releases](https://github.com/ocueye2/streamdeck-web/releases) (every `v*`
+tag) or from the `Build AppImage` workflow run (Artifacts), or build it
+yourself:
+
+```bash
+bash appimage/build-appimage.sh
+chmod +x StreamDeck-Web-x86_64.AppImage
+HA_URL=http://homeassistant.local:8123 HA_TOKEN=your-long-lived-token ./StreamDeck-Web-x86_64.AppImage
+# flags work too: ./StreamDeck-Web-x86_64.AppImage --port 8120 --host 0.0.0.0
+# then open http://<that-computer-ip>:8120 from your tablet
+```
+
+Your config and addons live outside the read-only image, in
+`~/.config/streamdeck-web/` (or `$STREAMDECK_DATA_DIR`). First run copies
+the bundled defaults there (Home / Lights / Media menus + example addon);
+the in-UI editor saves back to that folder. Delete it to reset to defaults.
+
 ## Docker
 
 ```bash
@@ -37,6 +57,28 @@ docker run -d --name streamdeck-web -p 8120:8120 \
 ```
 
 `config.json` and `addons/` are mounted as volumes so UI edits and new addons survive container rebuilds.
+
+Or pull the prebuilt image (published by the `Build and publish Docker image`
+workflow on every push to `main`):
+
+```bash
+docker pull ghcr.io/ocueye2/streamdeck-web:latest
+docker run -d --name streamdeck-web -p 8120:8120 \
+  -v ./config.json:/app/config.json -v ./addons:/app/addons \
+  -e HA_URL=http://homeassistant.local:8123 -e HA_TOKEN=xxx \
+  ghcr.io/ocueye2/streamdeck-web:latest
+```
+
+## GitHub Actions
+
+- **Build AppImage** (`.github/workflows/appimage.yml`): runs the tests, then
+  builds `StreamDeck-Web-x86_64.AppImage` with `appimage/build-appimage.sh`
+  (PyInstaller → AppDir → appimagetool → `/health` smoke test). The file is
+  uploaded as a run artifact on every push to `main`, and attached to the
+  GitHub Release on `v*` tags.
+- **Build and publish Docker image** (`.github/workflows/docker.yml`): runs
+  the tests, then builds and pushes to `ghcr.io/ocueye2/streamdeck-web`
+  (`:latest` on `main`, `:vX.Y.Z` and `:sha-…` on tags).
 
 ## How it works
 

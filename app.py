@@ -8,13 +8,52 @@ Run:  HA_URL=http://homeassistant.local:8123 HA_TOKEN=xxx python3 app.py
       python3 app.py --port 8120 --host 0.0.0.0
 Config: config.json in this folder. Addons: addons/<id>/addon.json + main.py
 """
-import json, os, subprocess, sys, importlib.util
+import json, os, shutil, subprocess, sys, importlib.util
 from pathlib import Path
 from flask import Flask, jsonify, request, render_template, send_from_directory
 
-BASE = Path(__file__).parent
-CONFIG_FILE = BASE / "config.json"
-ADDONS_DIR = BASE / "addons"
+# --- paths: normal run vs frozen (PyInstaller / AppImage) ---
+# An AppImage is read-only when mounted, so writable data (config.json,
+# addons) must live outside it. A frozen build uses ~/.config/streamdeck-web
+# (or $STREAMDECK_DATA_DIR); a plain `python3 app.py` run is unchanged.
+def _resource_base():
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+    return Path(__file__).parent
+
+def _data_dir():
+    override = os.environ.get("STREAMDECK_DATA_DIR", "").strip()
+    if override:
+        return Path(override)
+    if getattr(sys, "frozen", False):
+        return (Path(os.environ.get("XDG_CONFIG_HOME", "")) or Path.home() / ".config") / "streamdeck-web"
+    return Path(__file__).parent
+
+BASE = _resource_base()
+DATA_DIR = _data_dir()
+CONFIG_FILE = DATA_DIR / "config.json"
+ADDONS_DIR = DATA_DIR / "addons"
+DEFAULT_CONFIG = BASE / "config.json"
+DEFAULT_ADDONS = BASE / "addons"
+
+def _seed_data_dir():
+    # First run of a frozen build: copy the bundled defaults so the user
+    # starts with the Home/Lights/Media menus and the example addon.
+    if not getattr(sys, "frozen", False):
+        return
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        if not CONFIG_FILE.exists() and DEFAULT_CONFIG.exists():
+            CONFIG_FILE.write_text(DEFAULT_CONFIG.read_text())
+        if DEFAULT_ADDONS.exists():
+            for d in sorted(DEFAULT_ADDONS.iterdir()):
+                dest = ADDONS_DIR / d.name
+                if d.is_dir() and not dest.exists():
+                    shutil.copytree(d, dest)
+    except Exception:
+        pass
+
+_seed_data_dir()
 
 app = Flask(__name__, template_folder=str(BASE / "templates"),
             static_folder=str(BASE / "static"))
@@ -23,9 +62,12 @@ app = Flask(__name__, template_folder=str(BASE / "templates"),
 def load_config():
     if CONFIG_FILE.exists():
         return json.loads(CONFIG_FILE.read_text())
+    if DEFAULT_CONFIG.exists() and DEFAULT_CONFIG != CONFIG_FILE:
+        return json.loads(DEFAULT_CONFIG.read_text())
     return {"columns": 4, "menus": []}
 
 def save_config(cfg):
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
 
 # ---------- addons ----------
@@ -59,7 +101,7 @@ def run_addon(addon_id, action, params):
         return {"ok": False, "error": f"addon {addon_id} has no handle()"}
     ctx = {"ha_url": os.environ.get("HA_URL", ""),
            "ha_token": os.environ.get("HA_TOKEN", ""),
-           "base": str(BASE)}
+           "base": str(DATA_DIR)}
     return mod.handle(action, params or {}, ctx)
 
 # ---------- Home Assistant (server-side only: token never leaves this process) ----------
@@ -186,5 +228,6 @@ if __name__ == "__main__":
     p.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8120")))
     a = p.parse_args()
     print(f"StreamDeck Web on http://{a.host}:{a.port}  (open this from your tablet)")
+    print(f"Config/addons: {DATA_DIR}")
     print(f"HA configured: {bool(os.environ.get('HA_URL') and os.environ.get('HA_TOKEN'))}")
     app.run(host=a.host, port=a.port, debug=False)
