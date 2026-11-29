@@ -3,36 +3,49 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>StreamDeck Web</title>
 <style>
-:root{--bg:#0b0e14;--card:#1a2030;--card2:#232c42;--text:#eef2ff;--muted:#8b96b0;--accent:#5b8cff}
+/* iiSU / Mizu theme — liquid-glass console launcher look:
+   dark dotted background, glossy aqua tiles, glass panels,
+   after iiSU (Android emulation frontend, 3DS home menu + PSP XMB vibes) */
+:root{--bg:#04070e;--text:#eef6ff;--muted:#9fb4d8;--aqua:#4dd8ff;--aqua2:#35e0c8;--accent:#4dd8ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;height:100dvh}
-header{display:flex;justify-content:space-between;align-items:flex-start;padding:18px 20px 8px}
-h1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.02em}
+body{margin:0;color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;height:100dvh;
+  background:
+    radial-gradient(600px 400px at 85% -10%,rgba(77,216,255,.16),transparent 60%),
+    radial-gradient(500px 380px at -10% 110%,rgba(53,224,200,.12),transparent 60%),
+    radial-gradient(rgba(255,255,255,.13) 1px,transparent 1.6px),
+    linear-gradient(180deg,#070d1a,#04070e 55%,#03060c);
+  background-size:auto,auto,26px 26px,auto}
+#statusbar{display:flex;justify-content:space-between;align-items:center;padding:10px 20px 0;font-size:13px;color:var(--muted);letter-spacing:.02em}
+#statusbar #clock{font-size:15px;font-weight:700;color:var(--text)}
+#statusbar .sb-right{display:flex;gap:12px;align-items:center}
+header{display:flex;justify-content:space-between;align-items:flex-start;padding:10px 20px 8px}
+h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em;text-shadow:0 2px 18px rgba(77,216,255,.35)}
 .sub{color:var(--muted);font-size:13px;margin-top:4px}
 .topbtns{display:flex;gap:8px}
-button.chip{background:var(--card);color:var(--text);border:1px solid #2c3852;border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer}
-button.chip.on{background:var(--accent);border-color:var(--accent)}
-#navhint{color:var(--muted);font-size:12px;text-align:center;padding:4px}
-#grid{display:grid;gap:12px;padding:12px 16px 20px;overflow-y:auto;height:calc(100dvh - 110px)}
-.btn{background:var(--card);border:1px solid #2c3852;border-radius:18px;min-height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;user-select:none;touch-action:manipulation}
-.btn:active{background:var(--card2);transform:scale(.97)}
-.btn .icon{font-size:38px;line-height:1}
-.btn .label{font-size:14px;font-weight:600;text-align:center;padding:0 6px}
+button.chip{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05));color:var(--text);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+button.chip.on{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
+#grid{display:grid;gap:14px;padding:14px 16px 76px;overflow-y:auto;height:calc(100dvh - 118px)}
+.btn{background:linear-gradient(165deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 55%,rgba(77,216,255,.10));border:1px solid rgba(255,255,255,.28);border-radius:22px;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;user-select:none;touch-action:manipulation;backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 24px rgba(0,0,0,.35)}
+.btn:active{transform:scale(.96);border-color:var(--aqua);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 2px rgba(77,216,255,.45),0 10px 24px rgba(0,0,0,.35)}
+.btn .icon{font-size:34px;line-height:1;width:60px;height:60px;display:flex;align-items:center;justify-content:center;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 14px rgba(0,0,0,.35)}
+.btn .label{font-size:14px;font-weight:600;text-align:center;padding:0 6px;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .btn.add{border-style:dashed;color:var(--muted)}
-.edge{position:fixed;top:50%;transform:translateY(-50%);background:rgba(26,32,48,.85);border:1px solid #2c3852;color:#fff;width:44px;height:64px;border-radius:12px;font-size:20px;z-index:5}
+.edge{position:fixed;top:50%;transform:translateY(-50%);background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.3);color:#fff;width:44px;height:64px;border-radius:16px;font-size:20px;z-index:5;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
 #left{left:6px}#right{right:6px}
-#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;border:1px solid #374151;padding:10px 16px;border-radius:999px;font-size:14px;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;z-index:20}
-dialog{background:#141a28;color:var(--text);border:1px solid #2c3852;border-radius:16px;max-width:520px;width:92vw;padding:20px}
-dialog input,dialog select,dialog textarea{width:100%;background:#0f1420;color:var(--text);border:1px solid #2c3852;border-radius:10px;padding:10px;margin:6px 0 12px;font-size:15px}
+#navhint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);color:var(--muted);font-size:12px;text-align:center;padding:8px 16px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);border-radius:999px;backdrop-filter:blur(10px);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;z-index:5}
+#toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(10,18,32,.9);border:1px solid rgba(77,216,255,.4);padding:10px 16px;border-radius:999px;font-size:14px;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;z-index:20;backdrop-filter:blur(10px)}
+dialog{background:linear-gradient(170deg,#16203a,#0b1220);color:var(--text);border:1px solid rgba(255,255,255,.25);border-radius:20px;max-width:520px;width:92vw;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
+dialog input,dialog select,dialog textarea{width:100%;background:rgba(255,255,255,.07);color:var(--text);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px;margin:6px 0 12px;font-size:15px}
 dialog label{font-size:13px;color:var(--muted)}
 .icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:6px 0 12px}
-.icons span{font-size:24px;text-align:center;padding:6px;border-radius:10px;cursor:pointer;background:#0f1420}
-.icons span.sel{outline:2px solid var(--accent)}
+.icons span{font-size:24px;text-align:center;padding:6px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
+.icons span.sel{outline:2px solid var(--accent);background:rgba(77,216,255,.18)}
 .row{display:flex;gap:8px;justify-content:flex-end}
-.row button{padding:10px 16px;border-radius:10px;border:1px solid #2c3852;background:var(--card);color:var(--text);cursor:pointer}
-.row button.primary{background:var(--accent);border-color:var(--accent)}
+.row button{padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:var(--text);cursor:pointer}
+.row button.primary{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
 .danger{color:#f87171!important}
 </style></head><body>
+<div id="statusbar"><span id="clock">--:--</span><span class="sb-right"><span id="dateline"></span><span id="battery"></span></span></div>
 <header>
   <div><h1 id="title">…</h1><div class="sub" id="sub"></div></div>
   <div class="topbtns">
@@ -40,7 +53,7 @@ dialog label{font-size:13px;color:var(--muted)}
     <button class="chip" id="editBtn">✏️ Edit</button>
   </div>
 </header>
-<div id="navhint">Swipe ← → ↑ ↓ or use arrow keys to change menu</div>
+<div id="navhint">‹ › ↑ ↓ Switch menu &nbsp;·&nbsp; Tap a tile to run it</div>
 <button class="edge" id="left">‹</button>
 <button class="edge" id="right">›</button>
 <main id="grid"></main>
@@ -166,5 +179,8 @@ document.addEventListener('touchstart',e=>{sx=e.touches[0].clientX; sy=e.touches
 document.addEventListener('touchend',e=>{ if(sx==null) return; const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy;
   if(Math.max(Math.abs(dx),Math.abs(dy))<60) return;
   if(Math.abs(dx)>Math.abs(dy)) go(dx<0?'right':'left'); else go(dy<0?'down':'up'); sx=sy=null; },{passive:true});
+function tickClock(){const d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});document.getElementById('dateline').textContent=d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}
+if(navigator.getBattery) navigator.getBattery().then(b=>{const upd=()=>{document.getElementById('battery').textContent='🔋 '+Math.round(b.level*100)+'%'+(b.charging?' ⚡':'');};b.addEventListener('levelchange',upd);b.addEventListener('chargingchange',upd);upd();}).catch(()=>{});
+tickClock(); setInterval(tickClock,10000);
 load();
 </script></body></html>
