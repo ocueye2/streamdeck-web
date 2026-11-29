@@ -32,6 +32,26 @@ Your config and addons live outside the read-only image, in
 the bundled defaults there (Home / Lights / Media menus + example addon);
 the in-UI editor saves back to that folder. Delete it to reset to defaults.
 
+## Desktop manager window
+
+On a computer with a display, running the AppImage (or `python3 app.py`)
+opens a small manager window on that computer — no terminal needed:
+
+- **Status** — whether the server is running, and the URL to open from
+  your tablet or phone (local + network address).
+- **Stop / Start / Restart** — stop the server without killing the app,
+  start it again, or restart it on a different port (change the Port field,
+  then Restart).
+- **Open web UI / Copy URL** — open the deck in the computer's browser, or
+  copy the URL to paste elsewhere.
+- **Open data folder** — opens `~/.config/streamdeck-web/` in the file manager.
+- **Server log** — live log lines from the server.
+- **Quit** (or just close the window) — stops the server and exits.
+
+No display (Docker, servers, SSH)? It just runs as a plain console server,
+exactly as before. Flags: `--gui` forces the window, `--no-gui` forces the
+console server even on a desktop.
+
 ## Docker
 
 ```bash
@@ -105,6 +125,7 @@ Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/
 ## Files
 
 - `app.py` — Flask server + API (`/api/config`, `/api/press`, `/api/addons`, `/api/ha/*`, `/health`)
+- `manager.py` — desktop manager window (status, stop/start/restart, log) — opens when a display is available
 - `templates/index.html` — the whole UI (swipe nav, grid, editor, icon picker)
 - `config.json` — menus, buttons, columns (edited in the UI)
 - `addons/` — addon plugins
@@ -114,4 +135,4 @@ Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/
 ```bash
 pip install pytest && python3 -m pytest tests/ -q
 ```
-7/7 pass in sandbox (HA test expects unconfigured without env vars).
+14/14 pass in sandbox (HA test expects unconfigured without env vars).

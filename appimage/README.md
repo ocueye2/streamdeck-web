@@ -21,6 +21,12 @@ HA_URL=http://homeassistant.local:8123 HA_TOKEN=xxx ./StreamDeck-Web-x86_64.AppI
 # flags work too: ./StreamDeck-Web-x86_64.AppImage --port 8120 --host 0.0.0.0
 ```
 
+On a desktop this opens a small manager window: server status and URL,
+Stop / Start / Restart, Open web UI, Copy URL, a live server log, and Quit
+(closing the window stops the server). No display — e.g. over SSH — and it
+just runs as a console server instead. `--gui` forces the window,
+`--no-gui` forces the console server.
+
 ## Where your stuff lives
 
 The AppImage is read-only when mounted, so your config and addons live
