@@ -16,9 +16,9 @@ license=('custom')
 depends=('fuse2')
 source=("StreamDeck-Web-${pkgver}-x86_64.AppImage::https://github.com/ocueye2/streamdeck-web/releases/download/v${pkgver}/StreamDeck-Web-${pkgver}-x86_64.AppImage"
         "streamdeck-web.desktop::https://raw.githubusercontent.com/ocueye2/streamdeck-web/v${pkgver}/appimage/streamdeck-web.desktop")
-# Filled in from the published v1.0.0 release assets (`updpkgsums`).
-sha256sums=('SKIP'
-            'SKIP')
+# Checksums of the published v1.0.0 release assets (verified 2026-11-29).
+sha256sums=('79fbdc3b984ee44a03f5f3c15e430bf172f56ba68b65e4de2ac9823ac590cd58'
+            '43740502b1a38e842627696d6b3621815667ca9afdeb954ba501a386e221cfbc')
 
 package() {
   install -Dm755 "StreamDeck-Web-${pkgver}-x86_64.AppImage" \

@@ -8,7 +8,7 @@ pkgbase = streamdeck-web
 	depends = fuse2
 	source = StreamDeck-Web-1.0.0-x86_64.AppImage::https://github.com/ocueye2/streamdeck-web/releases/download/v1.0.0/StreamDeck-Web-1.0.0-x86_64.AppImage
 	source = streamdeck-web.desktop::https://raw.githubusercontent.com/ocueye2/streamdeck-web/v1.0.0/appimage/streamdeck-web.desktop
-	sha256sums = SKIP
-	sha256sums = SKIP
+	sha256sums = 79fbdc3b984ee44a03f5f3c15e430bf172f56ba68b65e4de2ac9823ac590cd58
+	sha256sums = 43740502b1a38e842627696d6b3621815667ca9afdeb954ba501a386e221cfbc
 
 pkgname = streamdeck-web
