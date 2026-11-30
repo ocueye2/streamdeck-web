@@ -33,6 +33,20 @@ def test_navigate_press():
 def test_index_loads():
     assert c.get("/").status_code == 200
 
+def test_addons_have_their_own_menu_not_a_dialog():
+    # Add-on config lives in its own full-screen menu (#addonsView) with
+    # inline settings (#settingsPanel); the old popup dialogs are gone.
+    html = c.get("/").text
+    assert 'id="addonsView"' in html and 'id="settingsPanel"' in html
+    assert 'id="addonsDlg"' not in html and 'id="settingsDlg"' not in html
+
+def test_menu_transitions_exist():
+    # Moving between menus slides the grid in from the direction of travel.
+    html = c.get("/").text
+    for cls in ("anim-right", "anim-left", "anim-up", "anim-down", "slideInRight", "slideInLeft"):
+        assert cls in html
+    assert "prefers-reduced-motion" in html
+
 def test_version_file_is_semver():
     assert re.fullmatch(r"\d+\.\d+\.\d+", (ROOT / "VERSION").read_text().strip())
 
