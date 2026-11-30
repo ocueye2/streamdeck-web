@@ -4,7 +4,7 @@ Builds `StreamDeck-Web-<version>-x86_64.AppImage` — a single portable
 executable for Linux desktops, no install step, no Docker needed. The
 same script runs in `.github/workflows/appimage.yml`, so CI builds the
 exact same file. The version comes from the `VERSION` file at the repo
-root (currently 1.0.0).
+root (currently 1.0.1).
 
 ## Build locally
 
