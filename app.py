@@ -165,10 +165,22 @@ def run_addon(addon_id, action, params):
         return {"ok": False, "error": f"addon {addon_id} has no handle()"}
     ctx = {"base": str(DATA_DIR), "addon_dir": str(d),
            "settings": addon_meta(addon_id).get("settings", {})}
-    return mod.handle(action, params or {}, ctx)
+    try:
+        result = mod.handle(action, params or {}, ctx)
+    except Exception as e:
+        # A crashing addon must not take the whole press down with a 500 —
+        # report it as a failed action instead.
+        return {"ok": False, "error": f"addon {addon_id} crashed: {e}"}
+    if not isinstance(result, dict):
+        return {"ok": False, "error": f"addon {addon_id} returned {type(result).__name__}, expected a dict"}
+    return result
 
 # ---------- actions ----------
 def run_action(action):
+    # Buttons saved by the editor use the legacy ha/ha_scene/ha_script
+    # types; migrate them here (as well as on config load/save) so a button
+    # works the moment it is created, not only after a page reload.
+    action = migrate_action(action)
     t = (action or {}).get("type")
     if t == "command":
         cmd = action.get("command", "")
@@ -176,8 +188,15 @@ def run_action(action):
             return {"ok": False, "error": "empty command"}
         try:
             p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
-            return {"ok": p.returncode == 0, "returncode": p.returncode,
-                    "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
+            result = {"ok": p.returncode == 0, "returncode": p.returncode,
+                      "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
+            if p.returncode != 0:
+                # The UI toasts `error`, so say why it failed instead of
+                # leaving the user with a bare "Failed" (e.g. a missing
+                # playerctl/pactl on the server device).
+                detail = (p.stderr.strip().splitlines() or [""])[-1]
+                result["error"] = f"command exited with code {p.returncode}" + (f": {detail}" if detail else "")
+            return result
         except subprocess.TimeoutExpired:
             return {"ok": False, "error": "command timed out after 30s"}
         except Exception as e:
@@ -426,7 +445,9 @@ def set_config():
     cfg = request.get_json(force=True)
     if not isinstance(cfg, dict) or "menus" not in cfg:
         return jsonify({"ok": False, "error": "config must have 'menus'"}), 400
-    save_config(cfg)
+    # Store actions in their canonical form (legacy ha_* actions become
+    # addon calls) so the config on disk always matches what presses run.
+    save_config(migrate_config(cfg))
     return jsonify({"ok": True})
 
 @app.route("/api/press", methods=["POST"])

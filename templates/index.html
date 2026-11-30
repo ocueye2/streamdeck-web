@@ -49,7 +49,8 @@ dialog label{font-size:13px;color:var(--muted)}
 <header>
   <div><h1 id="title">…</h1><div class="sub" id="sub"></div></div>
   <div class="topbtns">
-    <button class="chip" id="haChip" title="Home Assistant">HA: …</button>
+    <button class="chip" id="haChip" title="Home Assistant settings">HA: …</button>
+    <button class="chip" id="addonsBtn">🧩 Add-ons</button>
     <button class="chip" id="editBtn">✏️ Edit</button>
   </div>
 </header>
@@ -89,10 +90,39 @@ dialog label{font-size:13px;color:var(--muted)}
   </div>
 </form></dialog>
 
+<dialog id="addonsDlg"><form method="dialog" id="addonsForm">
+  <h3 style="margin:0 0 10px">Add-ons</h3>
+  <div id="addonsList"></div>
+  <label>Install from GitHub — paste a repo URL</label>
+  <input id="installUrl" placeholder="https://github.com/owner/repo">
+  <div class="row">
+    <button type="button" id="installBtn" class="primary">Install</button>
+    <button type="button" id="addonsClose">Close</button>
+  </div>
+  <div id="installMsg" style="font-size:13px;color:var(--muted);margin-top:8px"></div>
+</form></dialog>
+
+<dialog id="settingsDlg"><form method="dialog" id="settingsForm">
+  <h3 style="margin:0 0 10px" id="settingsTitle">Settings</h3>
+  <div id="settingsFields"></div>
+  <div class="row">
+    <button type="button" id="settingsClose">Cancel</button>
+    <button type="button" class="primary" id="settingsSave">Save</button>
+  </div>
+</form></dialog>
+
 <script>
 let cfg={menus:[],columns:4}, cur=null, edit=false, editing=null, selIcon='💡';
 const ICONS=['💡','🔵','🔴','🟢','🎬','🌙','🔒','🔊','🔇','⏯️','⏭️','⏮️','🏠','🚪','🌡️','💨','📺','🎵','🎮','💻','🔌','🚗','☕','⏰','📷','🔔','✨','⚡','🧹','🌡️','👋','➡️','⬅️','⬆️','⬇️','⭐','❤️'];
-async function load(){cfg=await (await fetch('/api/config')).json(); if(!cur) cur=cfg.menus[0]; render(); const ha=await (await fetch('/api/ha/configured')).json(); document.getElementById('haChip').textContent='HA: '+(ha.configured?'✓':'not set');}
+async function load(){cfg=await (await fetch('/api/config')).json(); if(!cur) cur=cfg.menus[0]; render(); updateHaChip();}
+async function updateHaChip(){
+  const chip=document.getElementById('haChip');
+  try{
+    const s=await (await fetch('/api/addons/homeassistant/settings')).json();
+    const url=(s.fields||[]).find(f=>f.name==='ha_url');
+    chip.textContent='HA: '+((url&&url.value)?'✓':'not set');
+  }catch(e){ chip.textContent='HA: —'; }
+}
 function menuAt(x,y){return cfg.menus.find(m=>m.x===x&&m.y===y)}
 function go(dir){ if(!cur) return; const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[dir]; const n=menuAt(cur.x+d[0],cur.y+d[1]); if(n){cur=n; render();} else toast('No menu that way'); }
 function toast(t){const e=document.getElementById('toast'); e.textContent=t; e.style.display='block'; setTimeout(()=>e.style.display='none',2200);}
@@ -119,7 +149,7 @@ async function press(b){
   const j=await r.json();
   if(j.navigate){ go(j.navigate); return; }
   if(j.open_url){ window.open(j.open_url,'_blank'); return; }
-  toast(j.ok?(j.message||j.stdout||'Done'):(j.error||'Failed'));
+  toast(j.ok?(j.message||(j.stdout||'').trim()||'Done'):(j.error||(j.stderr||'').trim().split('\n').pop()||'Failed'));
 }
 function addMenu(){
   const title=prompt('New menu title?'); if(!title) return;
@@ -127,7 +157,14 @@ function addMenu(){
   const m={id:'m'+Date.now(),title,x:Math.max(...xs,0)+1,y:0,buttons:[]};
   cfg.menus.push(m); save(); cur=m; render();
 }
-async function save(){ await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)}); }
+async function save(){
+  await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+  // The server stores actions in canonical form (e.g. legacy HA actions
+  // become addon calls) — re-read so the buttons on screen match what
+  // the server will actually run when pressed.
+  cfg=await (await fetch('/api/config')).json();
+  if(cur) cur=cfg.menus.find(m=>m.id===cur.id)||cfg.menus[0];
+}
 function openEdit(b){
   editing=b; selIcon=b?b.icon:'💡';
   document.getElementById('dlgTitle').textContent=b?'Edit button':'New button';
@@ -170,6 +207,66 @@ document.getElementById('saveBtn').onclick=async()=>{
   if(!editing) cur.buttons.push(btn);
   await save(); document.getElementById('dlg').close(); render();
 };
+async function openAddons(){
+  const list=document.getElementById('addonsList');
+  list.innerHTML='Loading…';
+  document.getElementById('installMsg').textContent='';
+  const dlg=document.getElementById('addonsDlg'); if(!dlg.open) dlg.showModal();
+  const addons=await (await fetch('/api/addons')).json();
+  if(!addons.length){ list.innerHTML='<p style="color:var(--muted)">No add-ons installed.</p>'; return; }
+  list.innerHTML='';
+  addons.forEach(a=>{
+    const d=document.createElement('div');
+    d.style.cssText='border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:12px;margin-bottom:10px';
+    const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    d.innerHTML=`<b>${esc(a.name||a.id)}</b> <span style="color:var(--muted);font-size:13px">${esc(a.version||'')}${a.error?' — ⚠️ '+esc(a.error):''}</span><div style="color:var(--muted);font-size:13px;margin:4px 0 10px">${esc(a.description||'')}</div>`;
+    const row=document.createElement('div'); row.className='row'; row.style.justifyContent='flex-start';
+    if(a.has_settings){ const s=document.createElement('button'); s.textContent='Settings'; s.onclick=()=>openSettings(a.id, a.name||a.id); row.appendChild(s); }
+    if(a.source&&a.source.github){ const u=document.createElement('button'); u.textContent='Update'; u.onclick=async()=>{ u.disabled=true; const r=await (await fetch('/api/addons/reinstall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id})})).json(); toast(r.ok?'Updated '+a.id:(r.error||'Update failed')); if(r.ok) openAddons(); else u.disabled=false; }; row.appendChild(u); }
+    const rm=document.createElement('button'); rm.textContent='Remove'; rm.className='danger'; rm.onclick=async()=>{ if(!confirm('Remove '+a.id+'?')) return; const r=await (await fetch('/api/addons/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id})})).json(); toast(r.ok?'Removed '+a.id:(r.error||'Remove failed')); if(r.ok){ openAddons(); updateHaChip(); } }; row.appendChild(rm);
+    d.appendChild(row); list.appendChild(d);
+  });
+}
+document.getElementById('addonsBtn').onclick=openAddons;
+document.getElementById('addonsClose').onclick=()=>document.getElementById('addonsDlg').close();
+document.getElementById('installBtn').onclick=async()=>{
+  const url=document.getElementById('installUrl').value.trim();
+  const msg=document.getElementById('installMsg');
+  if(!url){ msg.textContent='Paste a GitHub repo URL first.'; return; }
+  msg.textContent='Installing…';
+  const r=await (await fetch('/api/addons/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})})).json();
+  if(r.ok){ msg.textContent='Installed '+(r.addon.name||r.addon.id)+(r.updated?' (updated)':'')+'.'; document.getElementById('installUrl').value=''; openAddons(); }
+  else msg.textContent='Install failed: '+(r.error||'unknown error');
+};
+let settingsAddon=null;
+async function openSettings(addonId, name){
+  settingsAddon=addonId;
+  document.getElementById('settingsTitle').textContent=(name||addonId)+' settings';
+  const box=document.getElementById('settingsFields'); box.innerHTML='Loading…';
+  const dlg=document.getElementById('settingsDlg'); if(!dlg.open) dlg.showModal();
+  const s=await (await fetch('/api/addons/'+encodeURIComponent(addonId)+'/settings')).json();
+  box.innerHTML='';
+  (s.fields||[]).forEach(f=>{
+    const lab=document.createElement('label'); lab.textContent=f.label||f.name; box.appendChild(lab);
+    const inp=document.createElement('input');
+    inp.dataset.name=f.name; inp.type=f.type==='password'?'password':'text';
+    inp.placeholder=f.configured?'Saved — leave blank to keep it':(f.placeholder||'');
+    if(f.type!=='password') inp.value=f.value||'';
+    if(f.help){ const h=document.createElement('div'); h.style.cssText='font-size:12px;color:var(--muted);margin:-6px 0 10px'; h.textContent=f.help; box.appendChild(inp); box.appendChild(h); }
+    else box.appendChild(inp);
+  });
+  if(!(s.fields||[]).length) box.innerHTML='<p style="color:var(--muted)">This add-on has no settings.</p>';
+}
+document.getElementById('settingsSave').onclick=async()=>{
+  const body={};
+  document.querySelectorAll('#settingsFields input').forEach(i=>{ body[i.dataset.name]=i.value; });
+  const r=await (await fetch('/api/addons/'+encodeURIComponent(settingsAddon)+'/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+  document.getElementById('settingsDlg').close();
+  toast(r.ok?'Settings saved':(r.error||'Save failed'));
+  updateHaChip();
+};
+document.getElementById('settingsClose').onclick=()=>document.getElementById('settingsDlg').close();
+document.getElementById('haChip').onclick=()=>openSettings('homeassistant','Home Assistant');
 document.getElementById('editBtn').onclick=e=>{edit=!edit; e.target.classList.toggle('on',edit); e.target.textContent=edit?'✓ Done':'✏️ Edit'; render();};
 document.getElementById('left').onclick=()=>go('left');
 document.getElementById('right').onclick=()=>go('right');
