@@ -1,0 +1,32 @@
+name: Tests
+
+# Runs the full test suite on every push to main and on pull requests.
+# This is the action that guards the button/action behaviour: it covers
+# every action type end to end (commands, addons, Home Assistant against
+# a fake server, navigation, addon install/settings) plus a check that the
+# web UI only calls API endpoints that actually exist.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run tests
+        run: |
+          pip install -r requirements.txt pytest
+          python -m pytest tests/ -q
