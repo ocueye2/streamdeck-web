@@ -11,6 +11,17 @@ def test_display_available_no_display(monkeypatch):
         assert manager.display_available() is False
 
 
+def test_child_env_drops_appimage_library_vars(monkeypatch):
+    # Same leak as app.py: the manager runs inside the frozen AppImage, so
+    # programs it opens (e.g. xdg-open, a /bin/sh script) would inherit the
+    # PyInstaller temp dir's bundled readline 8.1 and die with the
+    # rl_trim_arg_from_keyseq symbol error on CachyOS.
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEI0000fake")
+    monkeypatch.setenv("LD_PRELOAD", "/tmp/fake.so")
+    env = manager._child_env()
+    assert "LD_LIBRARY_PATH" not in env and "LD_PRELOAD" not in env
+
+
 def test_display_available_with_display(monkeypatch):
     monkeypatch.setenv("DISPLAY", ":0")
     if sys.platform not in ("win32", "darwin"):

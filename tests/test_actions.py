@@ -273,6 +273,59 @@ def test_command_empty():
     assert "empty command" in r.json["error"]
 
 
+def test_child_env_drops_appimage_library_vars(monkeypatch):
+    # Regression test for the 2026-11-30 report: pressing a command button
+    # in the AppImage failed with
+    #   /bin/sh: symbol lookup error: /bin/sh: undefined symbol: rl_trim_arg_from_keyseq
+    #   command exited with code 127
+    # because the PyInstaller temp dir (bundled readline 8.1 from the
+    # Ubuntu 22.04 build) leaked into the child shell via LD_LIBRARY_PATH,
+    # and the user's /bin/sh (bash on CachyOS) loads readline — the bundled
+    # 8.1 lacks the newer symbol its system readline provides.
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEI0000fake")
+    monkeypatch.setenv("LD_PRELOAD", "/tmp/fake.so")
+    monkeypatch.setenv("HOME", "/home/tester")
+    env = appmod._child_env()
+    assert "LD_LIBRARY_PATH" not in env and "LD_PRELOAD" not in env
+    assert env["HOME"] == "/home/tester"
+
+
+def test_command_runs_with_clean_env_even_when_parent_env_polluted(monkeypatch):
+    # End to end through /api/press: the child shell must not see the
+    # polluted variables at all, whatever the server process inherited.
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEI0000fake")
+    monkeypatch.setenv("LD_PRELOAD", "/tmp/fake.so")
+    r = c.post("/api/press", json={"action": {"type": "command",
+        "command": "echo \"[$LD_LIBRARY_PATH][$LD_PRELOAD]\""}})
+    assert r.json["ok"] is True
+    assert r.json["stdout"].strip() == "[][]"
+
+
+# ---------- run the test suite as an action ----------
+
+def test_run_tests_action_runs_a_subset():
+    # Use a small file, not the whole suite: pressing the action runs
+    # pytest in a subprocess, so pointing it at this file would recurse.
+    r = c.post("/api/press", json={"action": {
+        "type": "run_tests", "path": "tests/test_app.py"}})
+    assert r.json["ok"] is True
+    assert "passed" in r.json["message"]
+
+
+def test_run_tests_action_missing_path():
+    r = c.post("/api/press", json={"action": {
+        "type": "run_tests", "path": "tests/no_such_file.py"}})
+    assert r.json["ok"] is False
+    assert "does not exist" in r.json["error"]
+
+
+def test_run_tests_action_rejects_path_outside_app():
+    r = c.post("/api/press", json={"action": {
+        "type": "run_tests", "path": "../outside"}})
+    assert r.json["ok"] is False
+    assert "outside the app folder" in r.json["error"]
+
+
 # ---------- addon dispatch ----------
 
 def test_addon_press_hello():

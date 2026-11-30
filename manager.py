@@ -32,6 +32,19 @@ def display_available():
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
+# See app.py `_child_env`: the frozen AppImage runs with LD_LIBRARY_PATH
+# pointing at the PyInstaller temp dir, whose bundled readline 8.1 breaks
+# any /bin/sh child (e.g. xdg-open, a shell script) on machines where bash
+# links the newer system readline. Drop those vars for spawned programs.
+_CHILD_ENV_DROP = ("LD_LIBRARY_PATH", "LD_PRELOAD")
+
+def _child_env():
+    env = dict(os.environ)
+    for var in _CHILD_ENV_DROP:
+        env.pop(var, None)
+    return env
+
+
 def lan_ip():
     """Best local network address for other devices to reach this computer."""
     try:
@@ -255,11 +268,11 @@ def run_manager(flask_app, host, port, data_dir, info_fn):
         path = str(data_dir)
         try:
             if sys.platform == "darwin":
-                subprocess.Popen(["open", path])
+                subprocess.Popen(["open", path], env=_child_env())
             elif sys.platform == "win32":
-                subprocess.Popen(["explorer", path])
+                subprocess.Popen(["explorer", path], env=_child_env())
             else:
-                subprocess.Popen(["xdg-open", path])
+                subprocess.Popen(["xdg-open", path], env=_child_env())
         except Exception as e:
             message_var.set(f"Could not open folder: {e}")
 

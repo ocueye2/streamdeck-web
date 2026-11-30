@@ -57,6 +57,27 @@ def _app_version():
 
 VERSION = _app_version()
 
+# --- child processes: strip AppImage/PyInstaller library vars ---
+# The frozen AppImage runs with LD_LIBRARY_PATH pointing at the PyInstaller
+# temp dir (e.g. /tmp/_MEIxxxxxx), which bundles Ubuntu 22.04 libraries —
+# including libreadline.so.8 (readline 8.1). Every child the server spawns
+# inherits that variable, so on a machine where /bin/sh is bash linked
+# against the newer system readline (CachyOS), the shell loads the bundled
+# 8.1 first and dies before running anything:
+#   /bin/sh: symbol lookup error: /bin/sh: undefined symbol: rl_trim_arg_from_keyseq
+#   command exited with code 127
+# The server is launched by Shelly/AppImage, never from a user shell, so
+# its LD_LIBRARY_PATH / LD_PRELOAD are purely runtime pollution — drop them
+# for every child process. (A re-invoked frozen binary is unaffected: the
+# PyInstaller bootloader re-adds its own library dir.)
+_CHILD_ENV_DROP = ("LD_LIBRARY_PATH", "LD_PRELOAD")
+
+def _child_env():
+    env = dict(os.environ)
+    for var in _CHILD_ENV_DROP:
+        env.pop(var, None)
+    return env
+
 def _seed_data_dir():
     # First run of a frozen build: copy the bundled defaults so the user
     # starts with the Home/Lights/Media menus and the example addon.
@@ -175,6 +196,43 @@ def run_addon(addon_id, action, params):
         return {"ok": False, "error": f"addon {addon_id} returned {type(result).__name__}, expected a dict"}
     return result
 
+# ---------- run the test suite as an action ----------
+def run_tests(path="tests"):
+    """Run pytest as a button action, so the suite itself is pressable
+    from the UI like any other action. `path` is a file/dir relative to
+    the app folder (default: the whole tests/ dir); it must stay inside
+    the app folder. In a frozen build (AppImage) tests/ is not bundled,
+    so this reports that plainly instead of failing obscurely."""
+    if not (BASE / "tests").exists():
+        return {"ok": False, "error": "tests are not included in this build — run from source"}
+    try:
+        target = (BASE / (path or "tests")).resolve()
+        base = BASE.resolve()
+        if base not in target.parents and target != base:
+            return {"ok": False, "error": f"test path {path!r} is outside the app folder"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    if not target.exists():
+        return {"ok": False, "error": f"test path {path!r} does not exist"}
+    try:
+        p = subprocess.run([sys.executable, "-m", "pytest", str(target), "-q"],
+                           cwd=str(BASE), capture_output=True, text=True, timeout=120,
+                           env=_child_env())
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "tests timed out after 120s"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    out = (p.stdout or "") + (p.stderr or "")
+    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
+    summary = lines[-1] if lines else "no test output"
+    result = {"ok": p.returncode == 0, "returncode": p.returncode,
+              "message": summary, "summary": summary,
+              "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
+    if p.returncode != 0:
+        result["error"] = f"tests failed: {summary}"
+    return result
+
+
 # ---------- actions ----------
 def run_action(action):
     # Buttons saved by the editor use the legacy ha/ha_scene/ha_script
@@ -187,7 +245,8 @@ def run_action(action):
         if not cmd.strip():
             return {"ok": False, "error": "empty command"}
         try:
-            p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30)
+            p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30,
+                               env=_child_env())
             result = {"ok": p.returncode == 0, "returncode": p.returncode,
                       "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
             if p.returncode != 0:
@@ -201,6 +260,8 @@ def run_action(action):
             return {"ok": False, "error": "command timed out after 30s"}
         except Exception as e:
             return {"ok": False, "error": str(e)}
+    if t == "run_tests":
+        return run_tests(action.get("path", "tests"))
     if t == "addon":
         return run_addon(action.get("addon", ""), action.get("action", ""), action.get("params"))
     if t in ("navigate", "menu"):
