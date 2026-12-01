@@ -127,8 +127,8 @@ docker run -d --name streamdeck-web -p 8120:8120 \
 ## How it works
 
 - **Menus are a 2D grid.** Each menu has `x, y` in `config.json`. Swipe ← → ↑ ↓, use arrow keys, or tap the edge arrows to move to the next menu. Title is top-left, with a hint of which directions have menus.
-- **Buttons are a grid** (`columns` in config, default 4). Each button has a label, an emoji icon you pick, and an action.
-- **Edit mode:** tap ✏️ Edit (top right), then tap a button to change its label, icon, and action, or tap + Add button / + Add menu. Saved to `config.json`.
+- **Buttons are a grid** (`columns` in config, default 4). Each button has a label, an emoji icon you pick, and an action. Whatever an action prints — a shell addon's output, a command's first line, a test summary — shows under the label as the button's result, and stays there until the button is pressed again.
+- **Edit mode:** tap ✏️ Edit (top right), then tap a button to change its label, icon, and action, or tap + Add button / + Add menu. For an addon action, pick the addon and the action, then fill in that action's arguments. Saved to `config.json`.
 
 ## Built-in actions
 
@@ -144,7 +144,9 @@ docker run -d --name streamdeck-web -p 8120:8120 \
 
 ## Addons
 
-Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/`. An addon is `addon.json` (id, name, actions) + `main.py` with `handle(action, params, ctx)`. Buttons call it as `{"type":"addon","addon":"my_addon","action":"do_thing","params":{...}}`.
+Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/`. An addon is `addon.json` (id, name, actions with their configurable `args`, optional `settings`) + `run.sh`, a shell script. When a button is pressed, the script runs with the action name as `$1`, the button's configured arguments as `$2, $3…` (and as `$ARG_<NAME>`), and the addon's settings as environment variables — and whatever it prints goes on the button as its result. Buttons call it as `{"type":"addon","addon":"my_addon","action":"do_thing","params":{...}}`.
+
+The bundled Home Assistant addon is just a shell script around `curl` (so the Docker image installs `curl`); its `state` action prints the entity's state, so the button shows it live. Python addons (`main.py` with `handle(action, params, ctx)`) from before the shell switch still run if no `run.sh` is present, but new addons should be shell scripts.
 
 ## Files
 
@@ -175,4 +177,4 @@ Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/
 ```bash
 pip install pytest && python3 -m pytest tests/ -q
 ```
-14/14 pass in sandbox (HA test expects unconfigured without env vars).
+73/73 pass in sandbox (HA tests run against a fake Home Assistant server; the unconfigured case expects the "not configured" error without env vars).

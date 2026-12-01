@@ -22,6 +22,27 @@ def test_addon_press():
     r = c.post("/api/press", json={"action": {"type": "addon", "addon": "example_addon", "action": "hello"}})
     assert r.json["ok"] is True
 
+def test_addon_press_with_configured_arguments():
+    # The greet action takes a `name` argument; the script gets it as
+    # $ARG_NAME / $2, and what it prints is the button's result.
+    r = c.post("/api/press", json={"action": {"type": "addon", "addon": "example_addon",
+                                              "action": "greet", "params": {"name": "Carson"}}})
+    assert r.json["ok"] is True
+    assert r.json["message"] == "Hello, Carson!"
+    assert r.json["result"] == "Hello, Carson!"
+
+def test_addon_editor_configures_arguments():
+    # The Edit dialog picks an addon, then an action, then shows one
+    # field per argument the action declares — no free-text "addon / action".
+    html = c.get("/").text
+    assert 'id="fAddonSel"' in html and 'id="fAddonAct"' in html and 'id="fAddonArgs"' in html
+    assert 'id="fAddonIn"' not in html
+
+def test_button_result_is_rendered():
+    # A button with a saved result shows it under its label.
+    html = c.get("/").text
+    assert ".btn .result" in html and "b.result" in html
+
 def test_ha_unconfigured():
     r = c.post("/api/press", json={"action": {"type": "ha", "domain": "light", "service": "toggle", "entity_id": "light.bed"}})
     assert r.json["ok"] is False  # no HA_URL/HA_TOKEN in test env

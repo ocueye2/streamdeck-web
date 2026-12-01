@@ -29,6 +29,9 @@ button.chip.on{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#
 .btn:active{transform:scale(.96);border-color:var(--aqua);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 2px rgba(77,216,255,.45),0 10px 24px rgba(0,0,0,.35)}
 .btn .icon{font-size:34px;line-height:1;width:60px;height:60px;display:flex;align-items:center;justify-content:center;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 14px rgba(0,0,0,.35)}
 .btn .label{font-size:14px;font-weight:600;text-align:center;padding:0 6px;text-shadow:0 1px 6px rgba(0,0,0,.5)}
+/* The last result an action printed — e.g. a temperature, a song, a test
+   summary — lives on the button until it is pressed again. */
+.btn .result{font-size:12px;font-weight:600;color:var(--aqua);text-align:center;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .btn.add{border-style:dashed;color:var(--muted)}
 .edge{position:fixed;top:50%;transform:translateY(-50%);background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.3);color:#fff;width:44px;height:64px;border-radius:16px;font-size:20px;z-index:5;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
 #left{left:6px}#right{right:6px}
@@ -125,7 +128,11 @@ dialog label{font-size:13px;color:var(--muted)}
     <label>Entity ID</label><input id="fEntity" placeholder="light.bed">
   </div>
   <div id="fCmd" hidden><label>Command (runs on the server device)</label><input id="fCmdIn" placeholder="playerctl play-pause"></div>
-  <div id="fAddon" hidden><label>Addon / Action</label><input id="fAddonIn" placeholder="example_addon / hello"></div>
+  <div id="fAddon" hidden>
+    <label>Addon</label><select id="fAddonSel"></select>
+    <label>Action</label><select id="fAddonAct"></select>
+    <div id="fAddonArgs"></div>
+  </div>
   <div id="fNav" hidden><label>Direction</label><select id="fNavIn"><option>up</option><option>down</option><option>left</option><option>right</option></select></div>
   <div id="fUrl" hidden><label>URL</label><input id="fUrlIn" placeholder="https://…"></div>
   <div class="row">
@@ -160,7 +167,8 @@ function render(dir){
   g.innerHTML='';
   (cur?cur.buttons:[]).forEach(b=>{
     const d=document.createElement('div'); d.className='btn';
-    d.innerHTML=`<div class="icon">${b.icon||'🔘'}</div><div class="label">${b.label||''}</div>`;
+    const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    d.innerHTML=`<div class="icon">${b.icon||'🔘'}</div><div class="label">${esc(b.label||'')}</div>`+(b.result?`<div class="result">${esc(b.result)}</div>`:'');
     d.onclick=()=> edit?openEdit(b):press(b);
     g.appendChild(d);
   });
@@ -177,6 +185,12 @@ async function press(b){
   const j=await r.json();
   if(j.navigate){ go(j.navigate); return; }
   if(j.open_url){ window.open(j.open_url,'_blank'); return; }
+  if(j.ok){
+    // Whatever the action printed goes on the button — live state at a
+    // glance — and is saved with the config so it survives a reload.
+    const disp=j.result||j.message||((j.stdout||'').split('\n').find(l=>l.trim())||'').trim();
+    if(disp){ b.result=String(disp).slice(0,120); await save(); render(); }
+  }
   toast(j.ok?(j.message||(j.stdout||'').trim()||'Done'):(j.error||(j.stderr||'').trim().split('\n').pop()||'Failed'));
 }
 function addMenu(){
@@ -193,6 +207,41 @@ async function save(){
   cfg=await (await fetch('/api/config')).json();
   if(cur) cur=cfg.menus.find(m=>m.id===cur.id)||cfg.menus[0];
 }
+let addonsCache=null;
+async function getAddons(){
+  if(!addonsCache) addonsCache=await (await fetch('/api/addons')).json();
+  return addonsCache;
+}
+// Editor: pick an addon, then one of its actions, then fill in that
+// action's arguments — each button configures its own arguments, which
+// the addon's shell script receives as $2, $3… and $ARG_<NAME>.
+function syncAddonActions(){
+  const addons=addonsCache||[];
+  const sel=document.getElementById('fAddonSel');
+  const act=document.getElementById('fAddonAct');
+  const addon=addons.find(a=>a.id===sel.value)||addons[0];
+  const actions=(addon&&addon.actions)||[];
+  act.innerHTML=actions.map(a=>`<option value="${a.id}">${a.label||a.id}</option>`).join('')||'<option value="">(no actions)</option>';
+  syncAddonArgs();
+}
+function syncAddonArgs(prefill){
+  const addons=addonsCache||[];
+  const addon=addons.find(a=>a.id===document.getElementById('fAddonSel').value);
+  const act=((addon&&addon.actions)||[]).find(a=>a.id===document.getElementById('fAddonAct').value);
+  const box=document.getElementById('fAddonArgs');
+  box.innerHTML='';
+  ((act&&act.args)||[]).forEach(f=>{
+    const lab=document.createElement('label'); lab.textContent=f.label||f.name; box.appendChild(lab);
+    const inp=document.createElement('input');
+    inp.dataset.name=f.name; inp.type='text';
+    inp.placeholder=f.placeholder||f.default||'';
+    inp.value=(prefill&&prefill[f.name]!=null)?prefill[f.name]:(f.default||'');
+    if(f.help){ const h=document.createElement('div'); h.style.cssText='font-size:12px;color:var(--muted);margin:-6px 0 10px'; h.textContent=f.help; box.appendChild(inp); box.appendChild(h); }
+    else box.appendChild(inp);
+  });
+}
+document.getElementById('fAddonSel').onchange=syncAddonActions;
+document.getElementById('fAddonAct').onchange=()=>syncAddonArgs();
 function openEdit(b){
   editing=b; selIcon=b?b.icon:'💡';
   document.getElementById('dlgTitle').textContent=b?'Edit button':'New button';
@@ -205,10 +254,19 @@ function openEdit(b){
   document.getElementById('fService').value=a.service||'toggle';
   document.getElementById('fEntity').value=a.entity_id||'';
   document.getElementById('fCmdIn').value=a.command||'';
-  document.getElementById('fAddonIn').value=(a.addon?a.addon+' / '+a.action:'');
   document.getElementById('fUrlIn').value=a.url||'';
   document.getElementById('delBtn').style.display=b?'':'none';
   syncType(); document.getElementById('dlg').showModal();
+  if((a.type||'ha')==='addon'){
+    getAddons().then(addons=>{
+      const sel=document.getElementById('fAddonSel');
+      sel.innerHTML=addons.map(x=>`<option value="${x.id}">${x.name||x.id}</option>`).join('')||'<option value="">(no add-ons installed)</option>';
+      if(a.addon) sel.value=a.addon;
+      syncAddonActions();
+      if(a.action) document.getElementById('fAddonAct').value=a.action;
+      syncAddonArgs(a.params||{});
+    });
+  }
 }
 function syncType(){ const t=document.getElementById('fType').value;
   document.getElementById('fHa').hidden=!['ha','ha_scene','ha_script'].includes(t);
@@ -227,7 +285,12 @@ document.getElementById('saveBtn').onclick=async()=>{
   if(t==='ha'){action.domain=document.getElementById('fDomain').value; action.service=document.getElementById('fService').value; action.entity_id=document.getElementById('fEntity').value;}
   if(t==='ha_scene'||t==='ha_script'){action.entity_id=document.getElementById('fEntity').value;}
   if(t==='command'){action.command=document.getElementById('fCmdIn').value;}
-  if(t==='addon'){const p=document.getElementById('fAddonIn').value.split('/'); action.addon=(p[0]||'').trim(); action.action=(p[1]||'').trim();}
+  if(t==='addon'){
+    action.addon=document.getElementById('fAddonSel').value;
+    action.action=document.getElementById('fAddonAct').value;
+    action.params={};
+    document.querySelectorAll('#fAddonArgs input').forEach(i=>{ if(i.value!=='') action.params[i.dataset.name]=i.value; });
+  }
   if(t==='navigate'){action.direction=document.getElementById('fNavIn').value;}
   if(t==='url'){action.url=document.getElementById('fUrlIn').value;}
   const btn=editing||{id:'b'+Date.now()};
@@ -260,6 +323,7 @@ async function openAddons(){
   list.innerHTML='Loading…';
   document.getElementById('installMsg').textContent='';
   const addons=await (await fetch('/api/addons')).json();
+  addonsCache=addons;
   if(!addons.length){ list.innerHTML='<p style="color:var(--muted)">No add-ons installed.</p>'; return; }
   list.innerHTML='';
   addons.forEach(a=>{

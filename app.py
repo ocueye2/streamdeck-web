@@ -4,10 +4,13 @@ StreamDeck Web — a web-based Stream Deck.
 Server runs on the device you control; UI runs on any tablet/phone/browser.
 
 Run:  python3 app.py --port 8120 --host 0.0.0.0
-Config: config.json in this folder. Addons: addons/<id>/addon.json + main.py
-Addons are installed from GitHub in the web UI (Add-ons menu) and run as
-plain Python plugins; the core knows nothing about any specific service —
-Home Assistant, for example, is just the bundled `homeassistant` addon.
+Config: config.json in this folder. Addons: addons/<id>/addon.json + run.sh
+Addons are shell scripts, installed from GitHub in the web UI (Add-ons
+menu). A button configures the script's arguments (declared in
+addon.json); when pressed, the script runs and whatever it prints goes
+on the button as its result. The core knows nothing about any specific
+service — Home Assistant, for example, is just the bundled
+`homeassistant` addon (a shell script around curl).
 """
 import io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, importlib.util
 import urllib.request, urllib.error
@@ -137,6 +140,21 @@ def save_config(cfg):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
 
+def _display_result(r):
+    """The one short line from an action result that goes on the button:
+    an explicit `result`, else `message`, else the first line of stdout.
+    Returns None when there is nothing worth showing (so a silent script
+    leaves the button's previous result alone)."""
+    if not isinstance(r, dict) or not r.get("ok"):
+        return None
+    txt = r.get("result") or r.get("message") or ""
+    if not txt and r.get("stdout"):
+        lines = [ln.strip() for ln in str(r["stdout"]).splitlines() if ln.strip()]
+        txt = lines[0] if lines else ""
+    txt = str(txt).strip().splitlines()[0] if str(txt).strip() else ""
+    return txt[:120] or None
+
+
 # ---------- addons ----------
 def addon_meta(addon_id):
     f = ADDON_META_DIR / f"{addon_id}.json"
@@ -169,16 +187,132 @@ def load_addons():
                 meta["source"] = src
             if meta.get("settings"):
                 meta["has_settings"] = True
+            # Normalise each action's argument spec to `args`: a list of
+            # {name, label, type, default, placeholder, help}. Older
+            # addon.json files used `params` for that list — accept it.
+            for act in meta.get("actions") or []:
+                if not isinstance(act, dict):
+                    continue
+                spec = act.get("args")
+                if not isinstance(spec, list):
+                    legacy = act.get("params")
+                    spec = legacy if isinstance(legacy, list) else []
+                act["args"] = [f for f in spec
+                               if isinstance(f, dict) and f.get("name")]
             out.append(meta)
         except Exception as e:
             out.append({"id": d.name, "name": d.name, "error": str(e)})
     return out
 
-def run_addon(addon_id, action, params):
+_ARG_ENV_RE = re.compile(r"[^A-Z0-9_]")
+
+def _addon_action_spec(addon_id, action):
+    for a in load_addons():
+        if a.get("id") == addon_id:
+            for act in a.get("actions") or []:
+                if isinstance(act, dict) and act.get("id") == action:
+                    return act
+    return None
+
+def _addon_arg_str(val):
+    """One argument value as a string for the shell: structured values
+    (the service `data` object) become JSON, so the script gets valid
+    JSON it can splice into a request body instead of Python repr."""
+    if val is None:
+        return ""
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (dict, list)):
+        return json.dumps(val)
+    return str(val)
+
+def _shell_addon_env(addon_id, action, params, spec):
+    """Environment for a shell addon: clean child env (no AppImage libs)
+    plus the addon/action identity, the configured arguments, and the
+    addon's saved settings. Arguments arrive both as $ARG_<NAME> and as
+    $2, $3… in addon.json order; settings arrive upper-cased by name
+    (e.g. ha_url -> HA_URL), falling back to the server's own env when
+    a setting is empty."""
+    env = _child_env()
+    d = ADDONS_DIR / addon_id
+    env["ADDON_ID"] = addon_id
+    env["ADDON_ACTION"] = action
+    env["ADDON_DIR"] = str(d)
+    for name, val in (addon_meta(addon_id).get("settings") or {}).items():
+        key = _ARG_ENV_RE.sub("_", str(name).upper())
+        if key and key[0].isalpha() and val not in ("", None):
+            env[key] = str(val)
+    values = {}
+    for f in (spec.get("args") or []) if spec else []:
+        values[f["name"]] = (params or {}).get(f["name"], f.get("default", ""))
+    for name, val in (params or {}).items():
+        values.setdefault(name, val)
+    values = {name: _addon_arg_str(val) for name, val in values.items()}
+    for name, val in values.items():
+        key = "ARG_" + _ARG_ENV_RE.sub("_", str(name).upper())
+        env[key] = val
+    return env, values
+
+def run_shell_addon(addon_id, action, params):
+    d = ADDONS_DIR / addon_id
+    script = d / "run.sh"
+    spec = _addon_action_spec(addon_id, action)
+    arg_names = [f["name"] for f in (spec.get("args") or [])] if spec else []
+    env, values = _shell_addon_env(addon_id, action, params, spec)
+    argv = ["/bin/sh", str(script), action]
+    argv += ["" if values.get(n) is None else str(values.get(n, "")) for n in arg_names]
+    try:
+        p = subprocess.run(argv, cwd=str(d), capture_output=True, text=True,
+                           timeout=30, env=env)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": f"addon {addon_id} timed out after 30s"}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    out = (p.stdout or "").strip()
+    err = (p.stderr or "").strip()
+    if out.startswith("{"):
+        try:
+            parsed = json.loads(out)
+        except Exception:
+            parsed = None
+        if isinstance(parsed, dict):
+            result = dict(parsed)
+            if p.returncode != 0:
+                result["ok"] = False
+                result.setdefault("error", f"addon exited with code {p.returncode}" +
+                                  (f": {(err.splitlines() or [''])[-1]}" if err else ""))
+            else:
+                result.setdefault("ok", True)
+                if not result.get("ok") and "error" not in result:
+                    result["error"] = err.splitlines()[-1] if err else "addon failed"
+            if result.get("ok") and "result" not in result and result.get("message"):
+                result["result"] = result["message"]
+            disp = _display_result(result)
+            if disp:
+                result["result"] = disp
+            result["stdout"] = p.stdout[-2000:]
+            result["stderr"] = p.stderr[-2000:]
+            return result
+    if p.returncode != 0:
+        detail = (err.splitlines() or [""])[-1]
+        return {"ok": False, "returncode": p.returncode,
+                "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:],
+                "error": f"addon exited with code {p.returncode}" +
+                         (f": {detail}" if detail else "")}
+    result = {"ok": True, "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
+    if out:
+        result["message"] = out
+    disp = _display_result(result)
+    if disp:
+        result["result"] = disp
+    return result
+
+def _run_python_addon(addon_id, action, params):
+    """Legacy fallback: addons written before the shell switch, with a
+    main.py defining handle(action, params, ctx). New addons should be
+    shell scripts (run.sh) — see addons/README.md."""
     d = ADDONS_DIR / addon_id
     main = d / "main.py"
-    if not main.exists():
-        return {"ok": False, "error": f"addon {addon_id} has no main.py"}
     spec = importlib.util.spec_from_file_location(f"addon_{addon_id}", main)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -194,7 +328,19 @@ def run_addon(addon_id, action, params):
         return {"ok": False, "error": f"addon {addon_id} crashed: {e}"}
     if not isinstance(result, dict):
         return {"ok": False, "error": f"addon {addon_id} returned {type(result).__name__}, expected a dict"}
+    if result.get("ok") and "result" not in result and result.get("message"):
+        result["result"] = _display_result(result)
     return result
+
+def run_addon(addon_id, action, params):
+    if not ADDON_ID_RE.match(addon_id or ""):
+        return {"ok": False, "error": f"bad addon id: {addon_id}"}
+    d = ADDONS_DIR / addon_id
+    if (d / "run.sh").is_file():
+        return run_shell_addon(addon_id, action, params)
+    if (d / "main.py").is_file():
+        return _run_python_addon(addon_id, action, params)
+    return {"ok": False, "error": f"addon {addon_id} has no run.sh"}
 
 # ---------- run the test suite as an action ----------
 def run_tests(path="tests"):
@@ -226,7 +372,7 @@ def run_tests(path="tests"):
     lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
     summary = lines[-1] if lines else "no test output"
     result = {"ok": p.returncode == 0, "returncode": p.returncode,
-              "message": summary, "summary": summary,
+              "message": summary, "summary": summary, "result": summary,
               "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
     if p.returncode != 0:
         result["error"] = f"tests failed: {summary}"
@@ -249,6 +395,9 @@ def run_action(action):
                                env=_child_env())
             result = {"ok": p.returncode == 0, "returncode": p.returncode,
                       "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
+            disp = _display_result(result)
+            if disp:
+                result["result"] = disp
             if p.returncode != 0:
                 # The UI toasts `error`, so say why it failed instead of
                 # leaving the user with a bare "Failed" (e.g. a missing
@@ -349,7 +498,7 @@ def _find_addon_root(top):
     if len(candidates) == 1:
         return candidates[0]
     if not candidates:
-        raise ValueError("no addon.json found — the repo (or folder) must contain addon.json + main.py")
+        raise ValueError("no addon.json found — the repo (or folder) must contain addon.json + run.sh")
     raise ValueError("several addons found (" + ", ".join(c.name for c in candidates) +
                      ") — link the exact folder, e.g. .../tree/<branch>/<folder>")
 
@@ -388,8 +537,8 @@ def validate_addon_dir(d):
         raise ValueError("addon.json needs an id like 'my_addon' (lowercase letters, digits, _ or -)")
     if not meta.get("name"):
         raise ValueError("addon.json needs a name")
-    if not (d / "main.py").is_file():
-        raise ValueError("addon is missing main.py")
+    if not (d / "run.sh").is_file() and not (d / "main.py").is_file():
+        raise ValueError("addon is missing run.sh — a shell addon needs addon.json + run.sh")
     return meta
 
 def install_addon_from_github(url, fetcher=None):
@@ -419,6 +568,12 @@ def install_addon_from_github(url, fetcher=None):
         if stage.exists():
             shutil.rmtree(stage)
         shutil.copytree(root, stage, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
+        script = stage / "run.sh"
+        if script.is_file():
+            try:
+                script.chmod(0o755)
+            except Exception:
+                pass
         if updated:
             shutil.rmtree(dest)
         shutil.move(str(stage), str(dest))
@@ -516,6 +671,7 @@ def press():
     body = request.get_json(force=True) or {}
     action = body.get("action") or {}
     # also allow lookup by menu/button id from config
+    target = None
     if not action and body.get("menu_id") is not None:
         cfg = load_config()
         for m in cfg.get("menus", []):
@@ -523,7 +679,18 @@ def press():
                 for b in m.get("buttons", []):
                     if b.get("id") == body.get("button_id"):
                         action = b.get("action") or {}
-    return jsonify(run_action(action))
+                        target = (cfg, b)
+    result = run_action(action)
+    if target is not None:
+        # A result the action printed goes on the button itself, so the
+        # deck shows live state (a temperature, a song, a test summary)
+        # until the button is pressed again.
+        disp = _display_result(result)
+        if disp:
+            cfg, b = target
+            b["result"] = disp
+            save_config(cfg)
+    return jsonify(result)
 
 @app.route("/api/addons")
 def get_addons():

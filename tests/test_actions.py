@@ -75,7 +75,13 @@ class _HAHandler(BaseHTTPRequestHandler):
             "body": body.decode(),
         })
         code = getattr(self.server, "fail_code", 200)
-        payload = b'{"message": "API running"}' if self.path == "/api/" else b"[]"
+        if self.path == "/api/":
+            payload = b'{"message": "API running"}'
+        elif self.path.startswith("/api/states/"):
+            payload = json.dumps({"entity_id": self.path.split("/api/states/")[-1],
+                                  "state": "on", "attributes": {}}).encode()
+        else:
+            payload = b"[]"
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
@@ -118,6 +124,18 @@ def _make_tarball(files):
 
 
 def _good_addon_tarball(message="hi from test addon"):
+    # A shell addon: run.sh prints the message for any action.
+    safe = message.replace("'", "")
+    return _make_tarball({
+        "addon.json": json.dumps({"id": "test_addon", "name": "Test Addon",
+                                  "version": "0.1.0", "description": "for tests",
+                                  "actions": [{"id": "hello", "label": "Say hello",
+                                               "args": []}]}),
+        "run.sh": f"#!/bin/sh\necho '{safe}'\n",
+    })
+
+
+def _legacy_python_addon_tarball(message="hi from test addon"):
     return _make_tarball({
         "addon.json": json.dumps({"id": "test_addon", "name": "Test Addon",
                                   "version": "0.1.0", "description": "for tests"}),
@@ -199,6 +217,26 @@ def test_ha_service_end_to_end(fake_ha):
     assert req["path"] == "/api/services/light/toggle"
     assert req["auth"] == "Bearer test-token-123"
     assert json.loads(req["body"]) == {"color_name": "blue", "entity_id": "light.bed"}
+    # the call's result goes on the button
+    assert r.json["result"] == "light/toggle light.bed"
+
+
+def test_ha_state_reads_value_onto_button(fake_ha):
+    r = c.post("/api/press", json={"action": {
+        "type": "addon", "addon": "homeassistant", "action": "state",
+        "params": {"entity_id": "light.bed"}}})
+    assert r.json["ok"] is True
+    assert fake_ha.requests[-1]["path"] == "/api/states/light.bed"
+    assert r.json["result"] == "on"
+
+
+def test_ha_service_data_must_be_json_object(fake_ha):
+    r = c.post("/api/press", json={"action": {
+        "type": "addon", "addon": "homeassistant", "action": "service",
+        "params": {"domain": "light", "service": "toggle",
+                   "entity_id": "light.bed", "data": "not json"}}})
+    assert r.json["ok"] is False
+    assert "JSON object" in r.json["error"]
 
 
 def test_ha_scene_script_state_and_test(fake_ha):
@@ -349,6 +387,86 @@ def test_addon_unknown_action():
     assert "unknown action" in r.json["error"]
 
 
+# ---------- shell addons: configurable arguments, result on the button ----------
+
+def _shell_addon(isolated_addons, addon_json, script):
+    addons, _ = isolated_addons
+    d = addons / addon_json["id"]
+    d.mkdir()
+    (d / "addon.json").write_text(json.dumps(addon_json))
+    (d / "run.sh").write_text(script)
+    return d
+
+
+def _args_addon_json():
+    return {"id": "args_addon", "name": "Args", "version": "0.1.0",
+            "actions": [{"id": "show", "label": "Show",
+                         "args": [{"name": "first", "label": "First"},
+                                  {"name": "second", "label": "Second",
+                                   "default": "dflt"}]}]}
+
+
+def test_shell_addon_gets_args_positional_and_by_name(isolated_addons):
+    _shell_addon(isolated_addons, _args_addon_json(),
+                 "#!/bin/sh\necho \"action=$1 pos2=$2 pos3=$3 env_first=$ARG_FIRST env_second=$ARG_SECOND\"\n")
+    r = run_action({"type": "addon", "addon": "args_addon", "action": "show",
+                    "params": {"first": "one", "second": "two"}})
+    assert r["ok"] is True
+    assert r["message"] == "action=show pos2=one pos3=two env_first=one env_second=two"
+
+
+def test_shell_addon_arg_defaults_fill_in(isolated_addons):
+    _shell_addon(isolated_addons, _args_addon_json(),
+                 "#!/bin/sh\necho \"second=$ARG_SECOND\"\n")
+    r = run_action({"type": "addon", "addon": "args_addon", "action": "show",
+                    "params": {"first": "one"}})
+    assert r["ok"] is True and r["message"] == "second=dflt"
+
+
+def test_shell_addon_plain_output_becomes_button_result(isolated_addons):
+    _shell_addon(isolated_addons,
+                 {"id": "temp", "name": "Temp", "version": "0.1.0",
+                  "actions": [{"id": "read", "label": "Read", "args": []}]},
+                 "#!/bin/sh\necho '21.5°'\n")
+    r = run_action({"type": "addon", "addon": "temp", "action": "read"})
+    assert r["ok"] is True
+    assert r["result"] == "21.5°" and r["message"] == "21.5°"
+
+
+def test_shell_addon_json_output_controls_result_and_message(isolated_addons):
+    _shell_addon(isolated_addons,
+                 {"id": "json_addon", "name": "JSON", "version": "0.1.0",
+                  "actions": [{"id": "read", "label": "Read", "args": []}]},
+                 "#!/bin/sh\necho '{\"ok\": true, \"message\": \"full detail here\", \"result\": \"21.5°\"}'\n")
+    r = run_action({"type": "addon", "addon": "json_addon", "action": "read"})
+    assert r["ok"] is True
+    assert r["result"] == "21.5°" and r["message"] == "full detail here"
+
+
+def test_shell_addon_settings_arrive_as_env_vars(isolated_addons):
+    _shell_addon(isolated_addons,
+                 {"id": "secrets", "name": "Secrets", "version": "0.1.0",
+                  "settings": [{"name": "api_key", "label": "API key", "type": "password"}],
+                  "actions": [{"id": "show", "label": "Show", "args": []}]},
+                 "#!/bin/sh\necho \"key=$API_KEY\"\n")
+    assert c.post("/api/addons/secrets/settings",
+                  json={"api_key": "sekrit-123"}).json["ok"] is True
+    r = run_action({"type": "addon", "addon": "secrets", "action": "show"})
+    assert r["ok"] is True and r["message"] == "key=sekrit-123"
+
+
+def test_shell_addon_failure_reports_reason_not_500(isolated_addons):
+    _shell_addon(isolated_addons,
+                 {"id": "failer", "name": "Failer", "version": "0.1.0",
+                  "actions": [{"id": "go", "label": "Go", "args": []}]},
+                 "#!/bin/sh\necho 'something broke' >&2\nexit 3\n")
+    r = c.post("/api/press", json={"action": {
+        "type": "addon", "addon": "failer", "action": "go"}})
+    assert r.status_code == 200
+    assert r.json["ok"] is False
+    assert "code 3" in r.json["error"] and "something broke" in r.json["error"]
+
+
 def test_crashing_addon_reports_error_not_500(isolated_addons):
     addons, _ = isolated_addons
     d = addons / "crasher"
@@ -395,6 +513,21 @@ def test_press_by_menu_and_button_id():
     assert r.json["ok"] is False
 
 
+def test_press_by_id_saves_result_on_the_button(restore_config):
+    # Whatever the action printed is stored on the button, so the deck
+    # shows it until the button is pressed again.
+    cfg = c.get("/api/config").json
+    cfg["menus"][0]["buttons"].append({
+        "id": "tmp-result", "label": "Tmp Result", "icon": "🌡️",
+        "action": {"type": "command", "command": "echo 21.5"}})
+    assert c.post("/api/config", json=cfg).json["ok"] is True
+    r = c.post("/api/press", json={"menu_id": "home", "button_id": "tmp-result"})
+    assert r.json["ok"] is True and r.json["result"] == "21.5"
+    saved = c.get("/api/config").json
+    btn = [b for b in saved["menus"][0]["buttons"] if b["id"] == "tmp-result"][0]
+    assert btn["result"] == "21.5"
+
+
 def test_unknown_action_type():
     r = c.post("/api/press", json={"action": {"type": "teleport"}})
     assert r.json["ok"] is False
@@ -432,14 +565,25 @@ def test_install_addon_from_github_with_fake_fetcher(isolated_addons):
 def test_install_addon_rejects_bad_archives(isolated_addons):
     with pytest.raises(ValueError, match="no addon.json"):
         install_addon_from_github("https://github.com/o/r", fetcher=lambda o, r, b: (
-            _make_tarball({"main.py": "def handle(a, p, c): pass"}), "main"))
-    with pytest.raises(ValueError, match="missing main.py"):
+            _make_tarball({"run.sh": "echo hi"}), "main"))
+    with pytest.raises(ValueError, match="missing run.sh"):
         install_addon_from_github("https://github.com/o/r", fetcher=lambda o, r, b: (
             _make_tarball({"addon.json": json.dumps({"id": "x", "name": "X"})}), "main"))
     with pytest.raises(ValueError, match="needs an id"):
         install_addon_from_github("https://github.com/o/r", fetcher=lambda o, r, b: (
             _make_tarball({"addon.json": json.dumps({"id": "Bad ID!", "name": "X"}),
-                           "main.py": "def handle(a, p, c): pass"}), "main"))
+                           "run.sh": "echo hi"}), "main"))
+
+
+def test_install_legacy_python_addon_still_runs(isolated_addons):
+    # Addons from before the shell switch (main.py, no run.sh) keep
+    # working through the legacy fallback.
+    result = install_addon_from_github(
+        "https://github.com/o/r",
+        fetcher=lambda o, r, b: (_legacy_python_addon_tarball(), "main"))
+    assert result["ok"] is True
+    r = run_action({"type": "addon", "addon": "test_addon", "action": "hello"})
+    assert r["ok"] is True and "hi from test addon" in r["message"]
 
 
 def test_install_endpoint_rejects_bad_url(isolated_addons):
