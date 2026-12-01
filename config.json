@@ -46,8 +46,12 @@
         },
         {
           "action": {
-            "direction": "right",
-            "type": "navigate"
+            "action": "go",
+            "addon": "navigate",
+            "params": {
+              "direction": "right"
+            },
+            "type": "addon"
           },
           "icon": "\u27a1\ufe0f",
           "id": "b4",
@@ -55,8 +59,12 @@
         },
         {
           "action": {
-            "command": "loginctl lock-session",
-            "type": "command"
+            "action": "run",
+            "addon": "command",
+            "params": {
+              "command": "loginctl lock-session"
+            },
+            "type": "addon"
           },
           "icon": "\ud83d\udd12",
           "id": "b5",
@@ -64,8 +72,12 @@
         },
         {
           "action": {
-            "command": "pactl set-sink-volume @DEFAULT_SINK@ +5%",
-            "type": "command"
+            "action": "run",
+            "addon": "command",
+            "params": {
+              "command": "pactl set-sink-volume @DEFAULT_SINK@ +5%"
+            },
+            "type": "addon"
           },
           "icon": "\ud83d\udd0a",
           "id": "b6",
@@ -80,12 +92,17 @@
           },
           "icon": "\ud83d\udc4b",
           "id": "b7",
-          "label": "Hello"
+          "label": "Hello",
+          "result": "Hello from the example addon!"
         },
         {
           "action": {
-            "direction": "down",
-            "type": "navigate"
+            "action": "go",
+            "addon": "navigate",
+            "params": {
+              "direction": "down"
+            },
+            "type": "addon"
           },
           "icon": "\u2b07\ufe0f",
           "id": "b8",
@@ -134,8 +151,12 @@
         },
         {
           "action": {
-            "direction": "left",
-            "type": "navigate"
+            "action": "go",
+            "addon": "navigate",
+            "params": {
+              "direction": "left"
+            },
+            "type": "addon"
           },
           "icon": "\u2b05\ufe0f",
           "id": "l3",
@@ -151,8 +172,12 @@
       "buttons": [
         {
           "action": {
-            "command": "playerctl play-pause",
-            "type": "command"
+            "action": "run",
+            "addon": "command",
+            "params": {
+              "command": "playerctl play-pause"
+            },
+            "type": "addon"
           },
           "icon": "\u23ef\ufe0f",
           "id": "m1",
@@ -160,8 +185,12 @@
         },
         {
           "action": {
-            "command": "playerctl next",
-            "type": "command"
+            "action": "run",
+            "addon": "command",
+            "params": {
+              "command": "playerctl next"
+            },
+            "type": "addon"
           },
           "icon": "\u23ed\ufe0f",
           "id": "m2",
@@ -169,8 +198,12 @@
         },
         {
           "action": {
-            "direction": "up",
-            "type": "navigate"
+            "action": "go",
+            "addon": "navigate",
+            "params": {
+              "direction": "up"
+            },
+            "type": "addon"
           },
           "icon": "\u2b06\ufe0f",
           "id": "m3",

@@ -110,31 +110,12 @@ dialog label{font-size:13px;color:var(--muted)}
 <dialog id="dlg"><form method="dialog" id="dlgForm">
   <h3 style="margin:0 0 10px" id="dlgTitle">Edit button</h3>
   <label>Label</label><input id="fLabel">
-  <label>Icon — tap one</label><div class="icons" id="fIcons"></div>
-  <label>Action type</label>
-  <select id="fType">
-    <option value="ha">Home Assistant service</option>
-    <option value="ha_scene">Home Assistant scene</option>
-    <option value="ha_script">Home Assistant script</option>
-    <option value="command">Run command</option>
-    <option value="run_tests">Run tests</option>
-    <option value="addon">Addon</option>
-    <option value="navigate">Go to menu (direction)</option>
-    <option value="url">Open URL</option>
-  </select>
-  <div id="fHa">
-    <label>Domain (light, switch, media_player…)</label><input id="fDomain" value="light">
-    <label>Service (toggle, turn_on, turn_off)</label><input id="fService" value="toggle">
-    <label>Entity ID</label><input id="fEntity" placeholder="light.bed">
-  </div>
-  <div id="fCmd" hidden><label>Command (runs on the server device)</label><input id="fCmdIn" placeholder="playerctl play-pause"></div>
-  <div id="fAddon" hidden>
+  <label>Fallback icon — tap one (shown if the add-on's icon is empty)</label><div class="icons" id="fIcons"></div>
+  <div id="fAddon">
     <label>Addon</label><select id="fAddonSel"></select>
     <label>Action</label><select id="fAddonAct"></select>
     <div id="fAddonArgs"></div>
   </div>
-  <div id="fNav" hidden><label>Direction</label><select id="fNavIn"><option>up</option><option>down</option><option>left</option><option>right</option></select></div>
-  <div id="fUrl" hidden><label>URL</label><input id="fUrlIn" placeholder="https://…"></div>
   <div class="row">
     <button type="button" class="danger" id="delBtn">Delete</button>
     <button type="button" id="cancelBtn">Cancel</button>
@@ -166,18 +147,32 @@ function render(dir){
   const g=document.getElementById('grid'); g.style.gridTemplateColumns=`repeat(${cfg.columns||4},1fr)`;
   g.innerHTML='';
   (cur?cur.buttons:[]).forEach(b=>{
-    const d=document.createElement('div'); d.className='btn';
+    const d=document.createElement('div'); d.className='btn'; d.dataset.bid=b.id;
     const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     d.innerHTML=`<div class="icon">${b.icon||'🔘'}</div><div class="label">${esc(b.label||'')}</div>`+(b.result?`<div class="result">${esc(b.result)}</div>`:'');
     d.onclick=()=> edit?openEdit(b):press(b);
     g.appendChild(d);
   });
+  refreshIcons();
   if(edit){ const a=document.createElement('div'); a.className='btn add'; a.textContent='+ Add button'; a.onclick=()=>openEdit(null); g.appendChild(a);
     const m=document.createElement('div'); m.className='btn add'; m.textContent='+ Add menu'; m.onclick=addMenu; g.appendChild(m); }
   if(dir){ // slide the new menu in from the direction you came from
     const anim=el=>{ ['anim-right','anim-left','anim-up','anim-down'].forEach(c=>el.classList.remove(c)); void el.offsetWidth; el.classList.add('anim-'+dir); };
     anim(g); anim(document.getElementById('title'));
   }
+}
+async function refreshIcons(){
+  // Each button's icon is HTML from its add-on (icon()), so a button can
+  // show live state as its icon. An add-on that returns nothing leaves
+  // the button's fallback emoji icon alone.
+  if(!cur) return;
+  try{
+    const icons=await (await fetch('/api/icons?menu_id='+encodeURIComponent(cur.id))).json();
+    for(const [bid,html] of Object.entries(icons)){
+      const el=document.querySelector(`.btn[data-bid="${bid}"] .icon`);
+      if(el&&html) el.innerHTML=html;
+    }
+  }catch(e){ /* icons are decoration — a failed fetch keeps the emoji */ }
 }
 async function press(b){
   if(navigator.vibrate) navigator.vibrate(10);
@@ -190,6 +185,7 @@ async function press(b){
     // glance — and is saved with the config so it survives a reload.
     const disp=j.result||j.message||((j.stdout||'').split('\n').find(l=>l.trim())||'').trim();
     if(disp){ b.result=String(disp).slice(0,120); await save(); render(); }
+    refreshIcons(); // the press may have changed what the icon shows
   }
   toast(j.ok?(j.message||(j.stdout||'').trim()||'Done'):(j.error||(j.stderr||'').trim().split('\n').pop()||'Failed'));
 }
@@ -213,8 +209,11 @@ async function getAddons(){
   return addonsCache;
 }
 // Editor: pick an addon, then one of its actions, then fill in that
-// action's arguments — each button configures its own arguments, which
-// the addon's shell script receives as $2, $3… and $ARG_<NAME>.
+// action's arguments — every button is an addon button, including
+// "run a command", "go to a menu" and "open a URL" (those are the
+// command, navigate and url addons). Argument fields follow the arg
+// type in addon.json: text, select (options), menu (a menu picker),
+// json (a JSON string, parsed by the server before run() sees it).
 function syncAddonActions(){
   const addons=addonsCache||[];
   const sel=document.getElementById('fAddonSel');
@@ -232,10 +231,26 @@ function syncAddonArgs(prefill){
   box.innerHTML='';
   ((act&&act.args)||[]).forEach(f=>{
     const lab=document.createElement('label'); lab.textContent=f.label||f.name; box.appendChild(lab);
-    const inp=document.createElement('input');
-    inp.dataset.name=f.name; inp.type='text';
-    inp.placeholder=f.placeholder||f.default||'';
-    inp.value=(prefill&&prefill[f.name]!=null)?prefill[f.name]:(f.default||'');
+    let inp;
+    const val=(prefill&&prefill[f.name]!=null)?prefill[f.name]:(f.default||'');
+    if(f.type==='select'){
+      inp=document.createElement('select');
+      (f.options||[]).forEach(o=>{
+        const v=typeof o==='string'?o:o.value, t=typeof o==='string'?o:(o.label||o.value);
+        inp.innerHTML+=`<option value="${v}">${t}</option>`;
+      });
+      inp.value=val;
+    }else if(f.type==='menu'){
+      inp=document.createElement('select');
+      (cfg.menus||[]).forEach(m=>{ inp.innerHTML+=`<option value="${m.id}">${m.title}</option>`; });
+      inp.value=val;
+    }else{
+      inp=document.createElement('input');
+      inp.type='text';
+      inp.placeholder=f.placeholder||f.default||'';
+      inp.value=val;
+    }
+    inp.dataset.name=f.name;
     if(f.help){ const h=document.createElement('div'); h.style.cssText='font-size:12px;color:var(--muted);margin:-6px 0 10px'; h.textContent=f.help; box.appendChild(inp); box.appendChild(h); }
     else box.appendChild(inp);
   });
@@ -248,51 +263,26 @@ function openEdit(b){
   document.getElementById('fLabel').value=b?b.label:'';
   document.getElementById('fIcons').innerHTML=ICONS.map(i=>`<span class="${i===selIcon?'sel':''}" data-i="${i}">${i}</span>`).join('');
   document.querySelectorAll('#fIcons span').forEach(s=>s.onclick=()=>{selIcon=s.dataset.i; document.querySelectorAll('#fIcons span').forEach(x=>x.classList.toggle('sel',x===s));});
-  const a=b?b.action:{type:'ha'};
-  document.getElementById('fType').value=a.type||'ha';
-  document.getElementById('fDomain').value=a.domain||'light';
-  document.getElementById('fService').value=a.service||'toggle';
-  document.getElementById('fEntity').value=a.entity_id||'';
-  document.getElementById('fCmdIn').value=a.command||'';
-  document.getElementById('fUrlIn').value=a.url||'';
+  const a=b?b.action:{type:'addon'};
   document.getElementById('delBtn').style.display=b?'':'none';
-  syncType(); document.getElementById('dlg').showModal();
-  if((a.type||'ha')==='addon'){
-    getAddons().then(addons=>{
-      const sel=document.getElementById('fAddonSel');
-      sel.innerHTML=addons.map(x=>`<option value="${x.id}">${x.name||x.id}</option>`).join('')||'<option value="">(no add-ons installed)</option>';
-      if(a.addon) sel.value=a.addon;
-      syncAddonActions();
-      if(a.action) document.getElementById('fAddonAct').value=a.action;
-      syncAddonArgs(a.params||{});
-    });
-  }
+  document.getElementById('dlg').showModal();
+  getAddons().then(addons=>{
+    const sel=document.getElementById('fAddonSel');
+    sel.innerHTML=addons.map(x=>`<option value="${x.id}">${x.name||x.id}</option>`).join('')||'<option value="">(no add-ons installed)</option>';
+    if(a.addon) sel.value=a.addon;
+    syncAddonActions();
+    if(a.action) document.getElementById('fAddonAct').value=a.action;
+    syncAddonArgs(a.params||{});
+  });
 }
-function syncType(){ const t=document.getElementById('fType').value;
-  document.getElementById('fHa').hidden=!['ha','ha_scene','ha_script'].includes(t);
-  document.getElementById('fCmd').hidden=t!=='command';
-  document.getElementById('fAddon').hidden=t!=='addon';
-  document.getElementById('fNav').hidden=t!=='navigate';
-  document.getElementById('fUrl').hidden=t!=='url';
-  document.getElementById('fDomain').parentElement.style.display=t==='ha'?'':'none';
-  document.getElementById('fService').parentElement.style.display=t==='ha'?'':'none';
-}
-document.getElementById('fType').onchange=syncType;
 document.getElementById('cancelBtn').onclick=()=>document.getElementById('dlg').close();
 document.getElementById('delBtn').onclick=async()=>{ cur.buttons=cur.buttons.filter(x=>x!==editing); await save(); document.getElementById('dlg').close(); render(); };
 document.getElementById('saveBtn').onclick=async()=>{
-  const t=document.getElementById('fType').value; let action={type:t};
-  if(t==='ha'){action.domain=document.getElementById('fDomain').value; action.service=document.getElementById('fService').value; action.entity_id=document.getElementById('fEntity').value;}
-  if(t==='ha_scene'||t==='ha_script'){action.entity_id=document.getElementById('fEntity').value;}
-  if(t==='command'){action.command=document.getElementById('fCmdIn').value;}
-  if(t==='addon'){
-    action.addon=document.getElementById('fAddonSel').value;
-    action.action=document.getElementById('fAddonAct').value;
-    action.params={};
-    document.querySelectorAll('#fAddonArgs input').forEach(i=>{ if(i.value!=='') action.params[i.dataset.name]=i.value; });
-  }
-  if(t==='navigate'){action.direction=document.getElementById('fNavIn').value;}
-  if(t==='url'){action.url=document.getElementById('fUrlIn').value;}
+  const action={type:'addon'};
+  action.addon=document.getElementById('fAddonSel').value;
+  action.action=document.getElementById('fAddonAct').value;
+  action.params={};
+  document.querySelectorAll('#fAddonArgs input, #fAddonArgs select').forEach(i=>{ if(i.value!=='') action.params[i.dataset.name]=i.value; });
   const btn=editing||{id:'b'+Date.now()};
   btn.label=document.getElementById('fLabel').value||'Button'; btn.icon=selIcon; btn.action=action;
   if(!editing) cur.buttons.push(btn);

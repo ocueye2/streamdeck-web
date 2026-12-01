@@ -32,10 +32,11 @@ def display_available():
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
 
-# See app.py `_child_env`: the frozen AppImage runs with LD_LIBRARY_PATH
-# pointing at the PyInstaller temp dir, whose bundled readline 8.1 breaks
-# any /bin/sh child (e.g. xdg-open, a shell script) on machines where bash
-# links the newer system readline. Drop those vars for spawned programs.
+# The frozen AppImage runs with LD_LIBRARY_PATH pointing at the
+# PyInstaller temp dir, whose bundled readline 8.1 breaks any /bin/sh
+# child (e.g. xdg-open, a shell script) on machines where bash links the
+# newer system readline. Drop those vars for spawned programs. (The
+# `command` addon does the same for the shells it spawns.)
 _CHILD_ENV_DROP = ("LD_LIBRARY_PATH", "LD_PRELOAD")
 
 def _child_env():

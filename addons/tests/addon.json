@@ -1,0 +1,1 @@
+{"actions":[{"args":[{"default":"tests","label":"Tests to run","name":"path","placeholder":"tests","type":"text"}],"id":"run","label":"Run tests"}],"description":"Run the StreamDeck Web test suite (pytest) on the server device. The summary goes on the button.","id":"tests","name":"Run tests","version":"1.0.0"}

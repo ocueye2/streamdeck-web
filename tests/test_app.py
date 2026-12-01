@@ -23,8 +23,8 @@ def test_addon_press():
     assert r.json["ok"] is True
 
 def test_addon_press_with_configured_arguments():
-    # The greet action takes a `name` argument; the script gets it as
-    # $ARG_NAME / $2, and what it prints is the button's result.
+    # The greet action takes a `name` argument; run() gets it in `args`,
+    # and what it returns is the button's result.
     r = c.post("/api/press", json={"action": {"type": "addon", "addon": "example_addon",
                                               "action": "greet", "params": {"name": "Carson"}}})
     assert r.json["ok"] is True
@@ -33,10 +33,15 @@ def test_addon_press_with_configured_arguments():
 
 def test_addon_editor_configures_arguments():
     # The Edit dialog picks an addon, then an action, then shows one
-    # field per argument the action declares — no free-text "addon / action".
+    # field per argument the action declares — and every button is an
+    # addon button now, so there is no action-type select at all.
     html = c.get("/").text
     assert 'id="fAddonSel"' in html and 'id="fAddonAct"' in html and 'id="fAddonArgs"' in html
-    assert 'id="fAddonIn"' not in html
+    assert 'id="fAddonIn"' not in html and 'id="fType"' not in html
+
+def test_addon_icon_endpoint_exists():
+    assert c.get("/api/icons?menu_id=home").status_code == 200
+    assert c.get("/api/icons?menu_id=nope").status_code == 404
 
 def test_button_result_is_rendered():
     # A button with a saved result shows it under its label.

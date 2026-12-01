@@ -4,15 +4,18 @@ StreamDeck Web — a web-based Stream Deck.
 Server runs on the device you control; UI runs on any tablet/phone/browser.
 
 Run:  python3 app.py --port 8120 --host 0.0.0.0
-Config: config.json in this folder. Addons: addons/<id>/addon.json + run.sh
-Addons are shell scripts, installed from GitHub in the web UI (Add-ons
-menu). A button configures the script's arguments (declared in
-addon.json); when pressed, the script runs and whatever it prints goes
-on the button as its result. The core knows nothing about any specific
-service — Home Assistant, for example, is just the bundled
-`homeassistant` addon (a shell script around curl).
+Config: config.json in this folder. Addons: addons/<id>/addon.json + main.py
+Every command is an addon, and addons are Python. A button configures
+an addon's arguments in the web UI; when pressed, the addon's run()
+runs with those arguments, and whatever it returns goes on the button
+as its result. The addon's icon() returns the button's icon as HTML,
+so a button can show live state (a temperature, a light's on/off) as
+its icon. The core knows nothing about any specific service — Home
+Assistant, for example, is just the bundled `homeassistant` addon, and
+even "run a shell command", "go to a menu" and "open a URL" are addons
+(`command`, `navigate`, `url`).
 """
-import io, json, os, re, shutil, subprocess, sys, tarfile, tempfile, importlib.util
+import io, json, os, re, shutil, sys, tarfile, tempfile, importlib.util
 import urllib.request, urllib.error
 from pathlib import Path
 from flask import Flask, jsonify, request, render_template, send_from_directory
@@ -60,27 +63,6 @@ def _app_version():
 
 VERSION = _app_version()
 
-# --- child processes: strip AppImage/PyInstaller library vars ---
-# The frozen AppImage runs with LD_LIBRARY_PATH pointing at the PyInstaller
-# temp dir (e.g. /tmp/_MEIxxxxxx), which bundles Ubuntu 22.04 libraries —
-# including libreadline.so.8 (readline 8.1). Every child the server spawns
-# inherits that variable, so on a machine where /bin/sh is bash linked
-# against the newer system readline (CachyOS), the shell loads the bundled
-# 8.1 first and dies before running anything:
-#   /bin/sh: symbol lookup error: /bin/sh: undefined symbol: rl_trim_arg_from_keyseq
-#   command exited with code 127
-# The server is launched by Shelly/AppImage, never from a user shell, so
-# its LD_LIBRARY_PATH / LD_PRELOAD are purely runtime pollution — drop them
-# for every child process. (A re-invoked frozen binary is unaffected: the
-# PyInstaller bootloader re-adds its own library dir.)
-_CHILD_ENV_DROP = ("LD_LIBRARY_PATH", "LD_PRELOAD")
-
-def _child_env():
-    env = dict(os.environ)
-    for var in _CHILD_ENV_DROP:
-        env.pop(var, None)
-    return env
-
 def _seed_data_dir():
     # First run of a frozen build: copy the bundled defaults so the user
     # starts with the Home/Lights/Media menus and the example addon.
@@ -105,8 +87,10 @@ app = Flask(__name__, template_folder=str(BASE / "templates"),
 
 # ---------- config ----------
 def migrate_action(a):
-    # Old built-in Home Assistant actions (pre-addon era) become calls to
-    # the homeassistant addon, so configs written before the move keep working.
+    # Old action shapes become calls to the addon that now owns them, so
+    # configs written before the move keep working. (The editor only
+    # writes addon calls since 2.0; the server stores actions in their
+    # canonical form on save.)
     t = (a or {}).get("type")
     if t == "ha":
         params = {"domain": a.get("domain", "light"), "service": a.get("service", "toggle"),
@@ -120,6 +104,18 @@ def migrate_action(a):
     if t == "ha_script":
         return {"type": "addon", "addon": "homeassistant", "action": "script",
                 "params": {"entity_id": a.get("entity_id", "")}}
+    if t == "command":
+        return {"type": "addon", "addon": "command", "action": "run",
+                "params": {"command": a.get("command", "")}}
+    if t in ("navigate", "menu"):
+        return {"type": "addon", "addon": "navigate", "action": "go",
+                "params": {"direction": a.get("target") or a.get("direction", "")}}
+    if t == "url":
+        return {"type": "addon", "addon": "url", "action": "open",
+                "params": {"url": a.get("url", "")}}
+    if t == "run_tests":
+        return {"type": "addon", "addon": "tests", "action": "run",
+                "params": {"path": a.get("path", "tests")}}
     return a
 
 def migrate_config(cfg):
@@ -204,8 +200,6 @@ def load_addons():
             out.append({"id": d.name, "name": d.name, "error": str(e)})
     return out
 
-_ARG_ENV_RE = re.compile(r"[^A-Z0-9_]")
-
 def _addon_action_spec(addon_id, action):
     for a in load_addons():
         if a.get("id") == addon_id:
@@ -214,210 +208,136 @@ def _addon_action_spec(addon_id, action):
                     return act
     return None
 
-def _addon_arg_str(val):
-    """One argument value as a string for the shell: structured values
-    (the service `data` object) become JSON, so the script gets valid
-    JSON it can splice into a request body instead of Python repr."""
-    if val is None:
-        return ""
-    if isinstance(val, bool):
-        return "true" if val else "false"
-    if isinstance(val, (dict, list)):
-        return json.dumps(val)
-    return str(val)
 
-def _shell_addon_env(addon_id, action, params, spec):
-    """Environment for a shell addon: clean child env (no AppImage libs)
-    plus the addon/action identity, the configured arguments, and the
-    addon's saved settings. Arguments arrive both as $ARG_<NAME> and as
-    $2, $3… in addon.json order; settings arrive upper-cased by name
-    (e.g. ha_url -> HA_URL), falling back to the server's own env when
-    a setting is empty."""
-    env = _child_env()
-    d = ADDONS_DIR / addon_id
-    env["ADDON_ID"] = addon_id
-    env["ADDON_ACTION"] = action
-    env["ADDON_DIR"] = str(d)
-    for name, val in (addon_meta(addon_id).get("settings") or {}).items():
-        key = _ARG_ENV_RE.sub("_", str(name).upper())
-        if key and key[0].isalpha() and val not in ("", None):
-            env[key] = str(val)
-    values = {}
-    for f in (spec.get("args") or []) if spec else []:
-        values[f["name"]] = (params or {}).get(f["name"], f.get("default", ""))
-    for name, val in (params or {}).items():
-        values.setdefault(name, val)
-    values = {name: _addon_arg_str(val) for name, val in values.items()}
-    for name, val in values.items():
-        key = "ARG_" + _ARG_ENV_RE.sub("_", str(name).upper())
-        env[key] = val
-    return env, values
+# ---------- Python addons ----------
+# An addon is addons/<id>/addon.json + main.py. main.py defines:
+#   icon(action, args, settings) -> HTML for the button's icon
+#   run(action, args, settings)  -> what happens when the button is pressed
+# `args` is the button's configured arguments (defaults filled in, `json`
+# args parsed); `settings` is the addon's saved settings. run() returns
+# a string (shown on the button and in the toast) or a dict:
+#   {"ok": bool, "message": str, "result": str, "error": str,
+#    "navigate": "up"|"down"|"left"|"right", "open_url": "https://…"}
+# icon() returns an HTML string for the button's icon, or "" to fall back
+# to the button's emoji icon. Either function raising is a failed press
+# (or a missing icon), never a 500 — addons are user code, they crash.
 
-def run_shell_addon(addon_id, action, params):
-    d = ADDONS_DIR / addon_id
-    script = d / "run.sh"
-    spec = _addon_action_spec(addon_id, action)
-    arg_names = [f["name"] for f in (spec.get("args") or [])] if spec else []
-    env, values = _shell_addon_env(addon_id, action, params, spec)
-    argv = ["/bin/sh", str(script), action]
-    argv += ["" if values.get(n) is None else str(values.get(n, "")) for n in arg_names]
-    try:
-        p = subprocess.run(argv, cwd=str(d), capture_output=True, text=True,
-                           timeout=30, env=env)
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": f"addon {addon_id} timed out after 30s"}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
-    out = (p.stdout or "").strip()
-    err = (p.stderr or "").strip()
-    if out.startswith("{"):
-        try:
-            parsed = json.loads(out)
-        except Exception:
-            parsed = None
-        if isinstance(parsed, dict):
-            result = dict(parsed)
-            if p.returncode != 0:
-                result["ok"] = False
-                result.setdefault("error", f"addon exited with code {p.returncode}" +
-                                  (f": {(err.splitlines() or [''])[-1]}" if err else ""))
-            else:
-                result.setdefault("ok", True)
-                if not result.get("ok") and "error" not in result:
-                    result["error"] = err.splitlines()[-1] if err else "addon failed"
-            if result.get("ok") and "result" not in result and result.get("message"):
-                result["result"] = result["message"]
-            disp = _display_result(result)
-            if disp:
-                result["result"] = disp
-            result["stdout"] = p.stdout[-2000:]
-            result["stderr"] = p.stderr[-2000:]
-            return result
-    if p.returncode != 0:
-        detail = (err.splitlines() or [""])[-1]
-        return {"ok": False, "returncode": p.returncode,
-                "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:],
-                "error": f"addon exited with code {p.returncode}" +
-                         (f": {detail}" if detail else "")}
-    result = {"ok": True, "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
-    if out:
-        result["message"] = out
-    disp = _display_result(result)
-    if disp:
-        result["result"] = disp
-    return result
+_ADDON_MODULE_PREFIX = "sdw_addon_"
 
-def _run_python_addon(addon_id, action, params):
-    """Legacy fallback: addons written before the shell switch, with a
-    main.py defining handle(action, params, ctx). New addons should be
-    shell scripts (run.sh) — see addons/README.md."""
+
+def _load_addon_module(addon_id):
+    """Import an addon's main.py fresh, so editing an addon takes effect
+    without restarting the server. The module is re-imported under a
+    fixed name (the old copy dropped first) rather than accumulating a
+    new module object per press."""
     d = ADDONS_DIR / addon_id
     main = d / "main.py"
-    spec = importlib.util.spec_from_file_location(f"addon_{addon_id}", main)
+    if not main.is_file():
+        raise ValueError(f"addon {addon_id} has no main.py")
+    name = _ADDON_MODULE_PREFIX + addon_id.replace("-", "_")
+    sys.modules.pop(name, None)
+    spec = importlib.util.spec_from_file_location(name, main)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    if not hasattr(mod, "handle"):
-        return {"ok": False, "error": f"addon {addon_id} has no handle()"}
-    ctx = {"base": str(DATA_DIR), "addon_dir": str(d),
-           "settings": addon_meta(addon_id).get("settings", {})}
-    try:
-        result = mod.handle(action, params or {}, ctx)
-    except Exception as e:
-        # A crashing addon must not take the whole press down with a 500 —
-        # report it as a failed action instead.
-        return {"ok": False, "error": f"addon {addon_id} crashed: {e}"}
-    if not isinstance(result, dict):
-        return {"ok": False, "error": f"addon {addon_id} returned {type(result).__name__}, expected a dict"}
-    if result.get("ok") and "result" not in result and result.get("message"):
-        result["result"] = _display_result(result)
-    return result
+    return mod
+
+
+def _fill_addon_args(addon_id, action, params):
+    """The button's arguments with the spec's defaults filled in.
+    `json`-typed args arrive as parsed values (the editor sends a JSON
+    string), so the addon gets a dict, not text."""
+    spec = _addon_action_spec(addon_id, action)
+    out = {}
+    for f in (spec.get("args") or []) if spec else []:
+        val = (params or {}).get(f["name"], f.get("default", ""))
+        if f.get("type") == "json" and isinstance(val, str) and val.strip():
+            try:
+                val = json.loads(val)
+            except Exception:
+                pass  # the addon sees the raw string and can report it
+        out[f["name"]] = val
+    for name, val in (params or {}).items():
+        out.setdefault(name, val)
+    return out
+
+
+def _addon_settings(addon_id):
+    return addon_meta(addon_id).get("settings", {}) or {}
+
+
+def _normalise_addon_result(result):
+    """A run() return value into the standard result dict. A plain
+    string is the simple case — it is the message and the button result.
+    A dict is honoured as-is (ok / message / result / error / navigate /
+    open_url); anything else is an addon bug."""
+    if isinstance(result, str):
+        r = {"ok": True, "message": result}
+        disp = _display_result(r)
+        if disp:
+            r["result"] = disp
+        return r
+    if isinstance(result, dict):
+        r = dict(result)
+        r.setdefault("ok", True)
+        if r.get("ok") and "result" not in r:
+            disp = _display_result(r)
+            if disp:
+                r["result"] = disp
+        return r
+    return {"ok": False,
+            "error": f"addon returned {type(result).__name__}, expected a string or a dict"}
+
 
 def run_addon(addon_id, action, params):
     if not ADDON_ID_RE.match(addon_id or ""):
         return {"ok": False, "error": f"bad addon id: {addon_id}"}
-    d = ADDONS_DIR / addon_id
-    if (d / "run.sh").is_file():
-        return run_shell_addon(addon_id, action, params)
-    if (d / "main.py").is_file():
-        return _run_python_addon(addon_id, action, params)
-    return {"ok": False, "error": f"addon {addon_id} has no run.sh"}
+    if not (ADDONS_DIR / addon_id).is_dir():
+        return {"ok": False, "error": f"addon {addon_id} is not installed"}
+    if _addon_action_spec(addon_id, action) is None:
+        return {"ok": False, "error": f"unknown action: {action} for addon {addon_id}"}
+    try:
+        mod = _load_addon_module(addon_id)
+    except Exception as e:
+        return {"ok": False, "error": f"addon {addon_id} failed to load: {e}"}
+    if not hasattr(mod, "run"):
+        return {"ok": False, "error": f"addon {addon_id} has no run()"}
+    try:
+        result = mod.run(action, _fill_addon_args(addon_id, action, params),
+                         _addon_settings(addon_id))
+    except Exception as e:
+        return {"ok": False, "error": f"addon {addon_id} crashed: {e}"}
+    return _normalise_addon_result(result)
 
-# ---------- run the test suite as an action ----------
-def run_tests(path="tests"):
-    """Run pytest as a button action, so the suite itself is pressable
-    from the UI like any other action. `path` is a file/dir relative to
-    the app folder (default: the whole tests/ dir); it must stay inside
-    the app folder. In a frozen build (AppImage) tests/ is not bundled,
-    so this reports that plainly instead of failing obscurely."""
-    if not (BASE / "tests").exists():
-        return {"ok": False, "error": "tests are not included in this build — run from source"}
+
+def addon_icon(addon_id, action, params):
+    """The addon's icon() as HTML for one button, or "" when the addon
+    has no icon, returns nothing usable, or fails — the frontend falls
+    back to the button's emoji icon. Never raises."""
     try:
-        target = (BASE / (path or "tests")).resolve()
-        base = BASE.resolve()
-        if base not in target.parents and target != base:
-            return {"ok": False, "error": f"test path {path!r} is outside the app folder"}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
-    if not target.exists():
-        return {"ok": False, "error": f"test path {path!r} does not exist"}
-    try:
-        p = subprocess.run([sys.executable, "-m", "pytest", str(target), "-q"],
-                           cwd=str(BASE), capture_output=True, text=True, timeout=120,
-                           env=_child_env())
-    except subprocess.TimeoutExpired:
-        return {"ok": False, "error": "tests timed out after 120s"}
-    except Exception as e:
-        return {"ok": False, "error": str(e)}
-    out = (p.stdout or "") + (p.stderr or "")
-    lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
-    summary = lines[-1] if lines else "no test output"
-    result = {"ok": p.returncode == 0, "returncode": p.returncode,
-              "message": summary, "summary": summary, "result": summary,
-              "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
-    if p.returncode != 0:
-        result["error"] = f"tests failed: {summary}"
-    return result
+        if _addon_action_spec(addon_id, action) is None:
+            return ""
+        mod = _load_addon_module(addon_id)
+        if not hasattr(mod, "icon"):
+            return ""
+        html = mod.icon(action, _fill_addon_args(addon_id, action, params),
+                        _addon_settings(addon_id))
+        return html if isinstance(html, str) else ""
+    except Exception:
+        return ""
 
 
 # ---------- actions ----------
 def run_action(action):
-    # Buttons saved by the editor use the legacy ha/ha_scene/ha_script
-    # types; migrate them here (as well as on config load/save) so a button
-    # works the moment it is created, not only after a page reload.
+    # Buttons saved by the editor use legacy action types; migrate them
+    # here (as well as on config load/save) so a button works the moment
+    # it is created, not only after a page reload.
     action = migrate_action(action)
     t = (action or {}).get("type")
-    if t == "command":
-        cmd = action.get("command", "")
-        if not cmd.strip():
-            return {"ok": False, "error": "empty command"}
-        try:
-            p = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=30,
-                               env=_child_env())
-            result = {"ok": p.returncode == 0, "returncode": p.returncode,
-                      "stdout": p.stdout[-2000:], "stderr": p.stderr[-2000:]}
-            disp = _display_result(result)
-            if disp:
-                result["result"] = disp
-            if p.returncode != 0:
-                # The UI toasts `error`, so say why it failed instead of
-                # leaving the user with a bare "Failed" (e.g. a missing
-                # playerctl/pactl on the server device).
-                detail = (p.stderr.strip().splitlines() or [""])[-1]
-                result["error"] = f"command exited with code {p.returncode}" + (f": {detail}" if detail else "")
-            return result
-        except subprocess.TimeoutExpired:
-            return {"ok": False, "error": "command timed out after 30s"}
-        except Exception as e:
-            return {"ok": False, "error": str(e)}
-    if t == "run_tests":
-        return run_tests(action.get("path", "tests"))
     if t == "addon":
-        return run_addon(action.get("addon", ""), action.get("action", ""), action.get("params"))
-    if t in ("navigate", "menu"):
-        return {"ok": True, "navigate": action.get("target") or action.get("direction")}
-    if t == "url":
-        return {"ok": True, "open_url": action.get("url")}
+        return run_addon(action.get("addon", ""), action.get("action", ""),
+                         action.get("params"))
     return {"ok": False, "error": f"unknown action type: {t}"}
+
 
 # ---------- HTTP helper (GitHub installs + icon downloads) ----------
 def _http_bytes(url, timeout=15):
@@ -498,7 +418,7 @@ def _find_addon_root(top):
     if len(candidates) == 1:
         return candidates[0]
     if not candidates:
-        raise ValueError("no addon.json found — the repo (or folder) must contain addon.json + run.sh")
+        raise ValueError("no addon.json found — the repo (or folder) must contain addon.json + main.py")
     raise ValueError("several addons found (" + ", ".join(c.name for c in candidates) +
                      ") — link the exact folder, e.g. .../tree/<branch>/<folder>")
 
@@ -537,8 +457,8 @@ def validate_addon_dir(d):
         raise ValueError("addon.json needs an id like 'my_addon' (lowercase letters, digits, _ or -)")
     if not meta.get("name"):
         raise ValueError("addon.json needs a name")
-    if not (d / "run.sh").is_file() and not (d / "main.py").is_file():
-        raise ValueError("addon is missing run.sh — a shell addon needs addon.json + run.sh")
+    if not (d / "main.py").is_file():
+        raise ValueError("addon is missing main.py — a Python addon needs addon.json + main.py")
     return meta
 
 def install_addon_from_github(url, fetcher=None):
@@ -568,12 +488,6 @@ def install_addon_from_github(url, fetcher=None):
         if stage.exists():
             shutil.rmtree(stage)
         shutil.copytree(root, stage, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".git"))
-        script = stage / "run.sh"
-        if script.is_file():
-            try:
-                script.chmod(0o755)
-            except Exception:
-                pass
         if updated:
             shutil.rmtree(dest)
         shutil.move(str(stage), str(dest))
@@ -695,6 +609,27 @@ def press():
 @app.route("/api/addons")
 def get_addons():
     return jsonify(load_addons())
+
+@app.route("/api/icons")
+def get_icons():
+    """Icon HTML for every button in a menu: {button_id: html}. The
+    frontend injects each addon's icon() HTML into its button tile and
+    falls back to the button's emoji icon when an addon returns ""."""
+    menu_id = request.args.get("menu_id", "")
+    cfg = load_config()
+    menu = next((m for m in cfg.get("menus", []) if m.get("id") == menu_id), None)
+    if menu is None:
+        return jsonify({"ok": False, "error": "menu not found"}), 404
+    out = {}
+    for b in menu.get("buttons", []):
+        action = migrate_action(b.get("action") or {})
+        if action.get("type") != "addon":
+            continue
+        html = addon_icon(action.get("addon", ""), action.get("action", ""),
+                          action.get("params"))
+        if html:
+            out[b.get("id")] = html
+    return jsonify(out)
 
 @app.route("/api/addons/install", methods=["POST"])
 def install_addon():

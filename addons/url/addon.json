@@ -1,0 +1,1 @@
+{"actions":[{"args":[{"label":"URL","name":"url","placeholder":"https://…","type":"text"}],"id":"open","label":"Open URL"}],"description":"Open a URL in a new tab.","id":"url","name":"Open URL","version":"1.0.0"}

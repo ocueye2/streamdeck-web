@@ -1,7 +1,7 @@
 # Addons
 
-Addons are **shell scripts**. Drop a folder here:
-`addons/<my_addon>/addon.json` + `run.sh` (make it executable).
+Every command is an addon, and addons are **Python**. Drop a folder here:
+`addons/<my_addon>/addon.json` + `main.py`.
 
 ## `addon.json`
 
@@ -22,65 +22,79 @@ Addons are **shell scripts**. Drop a folder here:
 
 - `actions[].args` are the arguments a button configures for that action
   — the editor shows one field per arg, with its label, placeholder,
-  default and help text. `type` is `text` (or `password` for settings
-  only); a `json` type is just a text field holding JSON.
+  default and help text. `type` is `text`, `select` (with `options`),
+  `menu` (a picker of the deck's menus), or `json` (a text field holding
+  JSON, parsed before `run()` sees it).
 - `settings` are configured once per addon (Add-ons menu → Settings),
   not per button. Passwords are never echoed back to the browser.
 
-## `run.sh`
+## `main.py`
 
-```sh
-#!/bin/sh
-# $1           = action name, e.g. "greet"
-# $2, $3, …    = the button's configured arguments, in the order
-#                addon.json lists them under `args`
-# $ARG_<NAME>  = the same arguments by name, e.g. $ARG_NAME
-# $ADDON_ID, $ADDON_ACTION, $ADDON_DIR = identity and folder
-# Settings arrive as environment variables, upper-cased by name:
-#   $API_KEY for the `api_key` setting above (a setting left empty
-#   falls back to the server's own environment variable of that name).
-case "$1" in
-  greet) echo "Hello, ${ARG_NAME:-$2}!" ;;
-  status) uptime ;;
-  *) echo "unknown action: $1" >&2; exit 1 ;;
-esac
+```python
+def icon(action, args, settings):
+    # HTML for the button's icon. Return "" to fall back to the
+    # button's emoji icon. Called when a menu renders and after a
+    # press, so it can show live state — a temperature, a light's
+    # on/off — as the icon itself.
+    if action == "greet":
+        return f'<div style="font-size:17px;font-weight:800">Hi, {args["name"]}!</div>'
+    return '<span style="font-size:32px">👋</span>'
+
+def run(action, args, settings):
+    # What happens when the button is pressed. `args` is the button's
+    # configured arguments (defaults filled in); `settings` is the
+    # addon's saved settings. Return a string, or a dict:
+    #   {"ok": True, "message": "...", "result": "..."}
+    #   {"ok": False, "error": "..."}
+    #   {"navigate": "left"} / {"open_url": "https://..."}
+    if action == "greet":
+        return f"Hello, {args.get('name', 'world')}!"
+    return {"ok": False, "error": f"unknown action: {action}"}
 ```
 
-## What the script prints goes on the button
+`main.py` is re-imported fresh on every press and every icon render, so
+editing an addon takes effect without restarting the server. A function
+that raises is a failed press (or a missing icon), never a server error.
 
-Whatever `run.sh` prints on stdout is the button's **result**: it shows
-under the button's label (and in the toast) and is saved with the
-config, so it stays there until the button is pressed again. A script
-that prints a temperature, a song title, or a test summary turns its
-button into a little live display.
+## What run() returns goes on the button
 
-- Print plain text for the simple case — the first line is the result.
-- Or print a JSON object for control:
-  `{"ok": true, "message": "…", "result": "…"}` — `message` is the
-  toast, `result` is what goes on the button (if `result` is missing,
-  `message` is used). `{"ok": false, "error": "…"}` reports a failure.
-- Exit non-zero to fail: the last line of stderr is the error shown.
-  A crashing script never takes the press down with a server error.
+The return value is the button's **result**: it shows under the
+button's label (and in the toast) and is saved with the config, so it
+stays there until the button is pressed again. An addon that returns a
+temperature, a song title, or a test summary turns its button into a
+little live display.
 
-Arguments are passed as separate argv entries, never interpolated into
-a shell string, and the script runs with the AppImage's bundled
-libraries stripped from its environment (so `/bin/sh` on the host
-works normally). It has a 30-second timeout.
+- Return a plain string for the simple case — it is the message and
+  the result.
+- Or return a dict for control: `{"ok": true, "message": "…",
+  "result": "…"}` — `message` is the toast, `result` is what goes on
+  the button (if `result` is missing, `message` is used).
+  `{"ok": false, "error": "…"}` reports a failure.
+  `{"navigate": "left"}` moves to another menu;
+  `{"open_url": "https://…"}` opens a URL in a new tab.
 
 Buttons call it as:
 `{"type": "addon", "addon": "my_addon", "action": "greet",
   "params": {"name": "Carson"}}`
 
+## Built-in addons
+
+These ship with the app, and they are addons like any other — the core
+has no special cases for them:
+
+| addon | what it does |
+| --- | --- |
+| `command` | runs a shell command on the server device (30s timeout, AppImage library vars stripped) |
+| `navigate` | moves to another menu, in a direction |
+| `url` | opens a URL in a new tab |
+| `tests` | runs the app's pytest suite; the summary goes on the button |
+| `homeassistant` | Home Assistant services, scenes, scripts, state; the state icon shows the live value |
+| `example_addon` | the template above — copy it to make your own |
+
 ## Installing from GitHub
 
 Add-ons menu → paste a repo URL (`https://github.com/owner/repo`,
 `owner/repo`, or `.../tree/<branch>/<folder>` for an addon in a
-subfolder). The repo (or folder) must contain `addon.json` + `run.sh`.
+subfolder). The repo (or folder) must contain `addon.json` + `main.py`.
 Only install addons from repos you trust — addon code runs on this
 server, as the user the server runs as.
-
-## Legacy Python addons
-
-Addons written before the shell switch used `main.py` with
-`handle(action, params, ctx)` instead of `run.sh`. They still run if no
-`run.sh` is present, but new addons should be shell scripts.

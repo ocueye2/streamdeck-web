@@ -127,30 +127,18 @@ docker run -d --name streamdeck-web -p 8120:8120 \
 ## How it works
 
 - **Menus are a 2D grid.** Each menu has `x, y` in `config.json`. Swipe ← → ↑ ↓, use arrow keys, or tap the edge arrows to move to the next menu. Title is top-left, with a hint of which directions have menus.
-- **Buttons are a grid** (`columns` in config, default 4). Each button has a label, an emoji icon you pick, and an action. Whatever an action prints — a shell addon's output, a command's first line, a test summary — shows under the label as the button's result, and stays there until the button is pressed again.
-- **Edit mode:** tap ✏️ Edit (top right), then tap a button to change its label, icon, and action, or tap + Add button / + Add menu. For an addon action, pick the addon and the action, then fill in that action's arguments. Saved to `config.json`.
-
-## Built-in actions
-
-| type | what it does |
-|---|---|
-| `command` | Runs a shell command on the server device, e.g. `playerctl play-pause`, `loginctl lock-session` |
-| `ha` | Home Assistant service: `domain` + `service` + `entity_id`, e.g. light/toggle/light.bed |
-| `ha_scene` | Turns on a scene: `entity_id: scene.movie_night` |
-| `ha_script` | Runs a script: `entity_id: script.good_night` |
-| `navigate` | Moves to the menu in `direction` (up/down/left/right) |
-| `url` | Opens a URL |
-| `addon` | Runs an addon action (below) |
+- **Buttons are a grid** (`columns` in config, default 4). Each button has a label, a fallback emoji icon you pick, and an action — and every action is an addon. Whatever an addon returns — a command's first line, a test summary, a sensor state — shows under the label as the button's result, and stays there until the button is pressed again. The button's icon itself is HTML from the addon's `icon()` function, so it can show live state too.
+- **Edit mode:** tap ✏️ Edit (top right), then tap a button to change its label, fallback icon, and action, or tap + Add button / + Add menu. Pick the addon and the action, then fill in that action's arguments. Saved to `config.json`.
 
 ## Addons
 
-Drop a folder in `addons/` — see `addons/README.md` and `addons/example_addon/`. An addon is `addon.json` (id, name, actions with their configurable `args`, optional `settings`) + `run.sh`, a shell script. When a button is pressed, the script runs with the action name as `$1`, the button's configured arguments as `$2, $3…` (and as `$ARG_<NAME>`), and the addon's settings as environment variables — and whatever it prints goes on the button as its result. Buttons call it as `{"type":"addon","addon":"my_addon","action":"do_thing","params":{...}}`.
+Every command is an addon, and addons are Python — see `addons/README.md` and `addons/example_addon/`. An addon is `addon.json` (id, name, actions with their configurable `args`, optional `settings`) + `main.py`, which defines `icon(action, args, settings)` (the button's icon as HTML) and `run(action, args, settings)` (what happens when the button is pressed, with the arguments chosen in the web UI). Buttons call it as `{"type":"addon","addon":"my_addon","action":"do_thing","params":{...}}`.
 
-The bundled Home Assistant addon is just a shell script around `curl` (so the Docker image installs `curl`); its `state` action prints the entity's state, so the button shows it live. Python addons (`main.py` with `handle(action, params, ctx)`) from before the shell switch still run if no `run.sh` is present, but new addons should be shell scripts.
+The bundled addons are addons like any other — the core has no special cases for them: `command` (runs a shell command on the server device), `navigate` (moves to another menu), `url` (opens a URL), `tests` (runs the app's pytest suite), `homeassistant` (services, scenes, scripts, state — the state icon shows the live value), and `example_addon` (the template).
 
 ## Files
 
-- `app.py` — Flask server + API (`/api/config`, `/api/press`, `/api/addons`, `/api/ha/*`, `/health`)
+- `app.py` — Flask server + API (`/api/config`, `/api/press`, `/api/addons`, `/api/icons`, `/health`)
 - `manager.py` — desktop manager window (status, stop/start/restart, log) — opens when a display is available
 - `templates/index.html` — the whole UI (swipe nav, grid, editor, icon picker)
 - `config.json` — menus, buttons, columns (edited in the UI)

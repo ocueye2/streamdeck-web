@@ -1,0 +1,1 @@
+{"actions":[{"args":[{"default":"right","label":"Direction","name":"direction","options":["up","down","left","right"],"type":"select"}],"id":"go","label":"Go to menu"}],"description":"Move to another menu, in a direction.","id":"navigate","name":"Go to menu","version":"1.0.0"}

@@ -1,0 +1,1 @@
+{"actions":[{"args":[{"label":"Command","name":"command","placeholder":"playerctl play-pause","type":"text"}],"id":"run","label":"Run command"}],"description":"Run a shell command on the server device. The command's first line of output goes on the button.","id":"command","name":"Run command","version":"1.0.0"}
