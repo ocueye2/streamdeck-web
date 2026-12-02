@@ -15,7 +15,7 @@ Assistant, for example, is just the bundled `homeassistant` addon, and
 even "run a shell command", "go to a menu" and "open a URL" are addons
 (`command`, `navigate`, `url`).
 """
-import io, json, os, re, shutil, sys, tarfile, tempfile, importlib.util
+import io, json, os, re, shutil, sys, tarfile, tempfile, importlib.util, uuid, html
 import urllib.request, urllib.error
 from pathlib import Path
 from flask import Flask, jsonify, request, render_template, send_from_directory
@@ -43,6 +43,11 @@ CONFIG_FILE = DATA_DIR / "config.json"
 ADDONS_DIR = DATA_DIR / "addons"
 ADDON_META_DIR = DATA_DIR / "addons-meta"  # per-addon install source + settings (survives reinstalls)
 ICON_CACHE_DIR = DATA_DIR / "icons" / "mdi"  # cached Material Design Icons SVGs
+ICON_UPLOAD_DIR = DATA_DIR / "icons" / "uploads"  # per-button icon images
+BG_UPLOAD_DIR = DATA_DIR / "backgrounds"  # background images
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+UPLOAD_EXTS = {"png", "jpg", "jpeg", "gif", "webp", "svg"}
+UPLOAD_NAME_RE = re.compile(r"^[0-9a-f-]+\.(png|jpe?g|gif|webp|svg)$")
 DEFAULT_CONFIG = BASE / "config.json"
 DEFAULT_ADDONS = BASE / "addons"
 
@@ -119,6 +124,8 @@ def migrate_action(a):
     return a
 
 def migrate_config(cfg):
+    cfg.setdefault("columns", 4)
+    cfg.setdefault("background_image", "")
     for m in cfg.get("menus", []):
         for b in m.get("buttons", []):
             if "action" in b:
@@ -130,7 +137,7 @@ def load_config():
         return migrate_config(json.loads(CONFIG_FILE.read_text()))
     if DEFAULT_CONFIG.exists() and DEFAULT_CONFIG != CONFIG_FILE:
         return migrate_config(json.loads(DEFAULT_CONFIG.read_text()))
-    return {"columns": 4, "menus": []}
+    return {"columns": 4, "background_image": "", "menus": []}
 
 def save_config(cfg):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -221,6 +228,9 @@ def _addon_action_spec(addon_id, action):
 # icon() returns an HTML string for the button's icon, or "" to fall back
 # to the button's emoji icon. Either function raising is a failed press
 # (or a missing icon), never a 500 — addons are user code, they crash.
+# A button can also carry an uploaded image as its icon (`icon_image`,
+# an /uploads/icon/… URL from POST /api/upload) — that wins over
+# icon(), which wins over the emoji.
 
 _ADDON_MODULE_PREFIX = "sdw_addon_"
 
@@ -561,6 +571,50 @@ def mdi_icon_names():
         pass
     return list(MDI_FALLBACK_ICONS)
 
+# ---------- image uploads (button icons + background) ----------
+def _sniff_image(data):
+    """The image format the bytes actually are (png/jpg/gif/webp/svg),
+    or None when they are not an image at all. The saved file is named
+    after what the bytes are, never after what the upload claimed."""
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "jpg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    if b"<svg" in data[:1024].lower():
+        return "svg"
+    return None
+
+def save_upload(storage, kind):
+    """Store an uploaded image; returns its URL path. `kind` is 'icon'
+    (a button's icon) or 'background' (the deck's background image).
+    The filename is a fresh UUID — nothing from the upload is trusted
+    for the name — and the file is only kept when its bytes really are
+    an image of a supported type."""
+    if kind not in ("icon", "background"):
+        raise ValueError("unknown upload kind")
+    if storage is None or not getattr(storage, "filename", ""):
+        raise ValueError("no file uploaded")
+    ext = Path(storage.filename).suffix.lower().lstrip(".")
+    if ext not in UPLOAD_EXTS:
+        raise ValueError("only image files (png, jpg, gif, webp, svg) can be uploaded")
+    data = storage.read(MAX_UPLOAD_BYTES + 1)
+    if len(data) > MAX_UPLOAD_BYTES:
+        raise ValueError("image too large (max 5 MB)")
+    if not data:
+        raise ValueError("empty file")
+    real = _sniff_image(data)
+    if real is None:
+        raise ValueError("that file is not an image")
+    name = f"{uuid.uuid4()}.{real}"
+    dest_dir = ICON_UPLOAD_DIR if kind == "icon" else BG_UPLOAD_DIR
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    (dest_dir / name).write_bytes(data)
+    return f"/uploads/{kind}/{name}"
+
 # ---------- routes ----------
 @app.route("/")
 def index():
@@ -614,7 +668,9 @@ def get_addons():
 def get_icons():
     """Icon HTML for every button in a menu: {button_id: html}. The
     frontend injects each addon's icon() HTML into its button tile and
-    falls back to the button's emoji icon when an addon returns ""."""
+    falls back to the button's emoji icon when an addon returns "".
+    Precedence per button: an uploaded icon image (`icon_image`) wins,
+    then the addon's icon(), then the emoji."""
     menu_id = request.args.get("menu_id", "")
     cfg = load_config()
     menu = next((m for m in cfg.get("menus", []) if m.get("id") == menu_id), None)
@@ -622,14 +678,41 @@ def get_icons():
         return jsonify({"ok": False, "error": "menu not found"}), 404
     out = {}
     for b in menu.get("buttons", []):
+        img = (b.get("icon_image") or "").strip()
+        if img:
+            out[b.get("id")] = (f'<img src="{html.escape(img, quote=True)}" '
+                                f'alt="" draggable="false">')
+            continue
         action = migrate_action(b.get("action") or {})
         if action.get("type") != "addon":
             continue
-        html = addon_icon(action.get("addon", ""), action.get("action", ""),
-                          action.get("params"))
-        if html:
-            out[b.get("id")] = html
+        html_out = addon_icon(action.get("addon", ""), action.get("action", ""),
+                              action.get("params"))
+        if html_out:
+            out[b.get("id")] = html_out
     return jsonify(out)
+
+@app.route("/api/upload", methods=["POST"])
+def upload_image():
+    """Upload an image: multipart form with `file` and `kind` ('icon'
+    or 'background'). Returns {"ok": true, "url": "/uploads/<kind>/…"}.
+    The URL is stored on the button (icon_image) or in the config
+    (background_image) by the frontend."""
+    try:
+        url = save_upload(request.files.get("file"),
+                          (request.form.get("kind") or "icon").strip())
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
+    return jsonify({"ok": True, "url": url})
+
+@app.route("/uploads/<kind>/<name>")
+def serve_upload(kind, name):
+    if kind not in ("icon", "background") or not UPLOAD_NAME_RE.match(name or ""):
+        return jsonify({"ok": False, "error": "not found"}), 404
+    d = ICON_UPLOAD_DIR if kind == "icon" else BG_UPLOAD_DIR
+    if not (d / name).is_file():
+        return jsonify({"ok": False, "error": "not found"}), 404
+    return send_from_directory(str(d), name)
 
 @app.route("/api/addons/install", methods=["POST"])
 def install_addon():

@@ -127,7 +127,9 @@ docker run -d --name streamdeck-web -p 8120:8120 \
 ## How it works
 
 - **Menus are a 2D grid.** Each menu has `x, y` in `config.json`. Swipe ← → ↑ ↓, use arrow keys, or tap the edge arrows to move to the next menu. Title is top-left, with a hint of which directions have menus.
-- **Buttons are a grid** (`columns` in config, default 4). Each button has a label, a fallback emoji icon you pick, and an action — and every action is an addon. Whatever an addon returns — a command's first line, a test summary, a sensor state — shows under the label as the button's result, and stays there until the button is pressed again. The button's icon itself is HTML from the addon's `icon()` function, so it can show live state too.
+- **Buttons are a grid** (`columns` in config, default 4 — change it in ⚙️ Settings). Each button has a label, a fallback emoji icon you pick, and an action — and every action is an addon. Whatever an addon returns — a command's first line, a test summary, a sensor state — shows under the label as the button's result, and stays there until the button is pressed again. The button's icon itself is HTML from the addon's `icon()` function, so it can show live state too — or upload your own picture as the button's icon (in the editor, "Icon image"), which wins over the add-on's icon.
+- **Add buttons from the drawer:** tap ☰ Add (top left) and drag an item onto the grid — or just tap it — to add a button for that add-on action, dropped where you point. Works with a finger on a tablet (pointer drag, not HTML5 drag-and-drop).
+- **Settings (⚙️):** grid columns (2–8) and a background image for the deck (upload a picture; leave empty for the default dotted background).
 - **Edit mode:** tap ✏️ Edit (top right), then tap a button to change its label, fallback icon, and action, or tap + Add button / + Add menu. Pick the addon and the action, then fill in that action's arguments. Saved to `config.json`.
 
 ## Addons
@@ -138,10 +140,10 @@ The bundled addons are addons like any other — the core has no special cases f
 
 ## Files
 
-- `app.py` — Flask server + API (`/api/config`, `/api/press`, `/api/addons`, `/api/icons`, `/health`)
+- `app.py` — Flask server + API (`/api/config`, `/api/press`, `/api/addons`, `/api/icons`, `/api/upload`, `/uploads/<kind>/<name>`, `/health`)
 - `manager.py` — desktop manager window (status, stop/start/restart, log) — opens when a display is available
-- `templates/index.html` — the whole UI (swipe nav, grid, editor, icon picker)
-- `config.json` — menus, buttons, columns (edited in the UI)
+- `templates/index.html` — the whole UI (swipe nav, grid, editor, icon picker, add drawer, settings)
+- `config.json` — menus, buttons, columns, background_image (edited in the UI)
 - `addons/` — addon plugins
 - `VERSION` — release version (single source of truth; the desktop file,
   AppImage name, and `/health` all read it)
