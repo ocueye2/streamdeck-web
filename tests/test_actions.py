@@ -752,9 +752,11 @@ def test_frontend_does_not_call_removed_ha_endpoint():
 def test_dashboard_uses_iframe_widgets_and_side_menu():
     html = (ROOT / "templates" / "index.html").read_text()
     assert '<iframe' in html
-    assert 'id="side"' in html
-    assert 'id="addWidget"' in html
-    assert 'id="resize"' not in html
+    assert 'id="addonList"' in html
+    assert 'id="add"' in html
+    assert 'id="delete"' in html
+    assert 'id="settingsDialog"' in html
+    assert 'globalSettings' not in html
 # ---------- icons ----------
 
 def test_mdi_search_returns_icons(monkeypatch, tmp_path):
