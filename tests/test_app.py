@@ -75,13 +75,12 @@ def test_addon_global_settings_api_and_scope_validation(tmp_path, monkeypatch):
     monkeypatch.setattr(appmod, "ADDON_META_DIR", tmp_path / "addons-meta")
     r = c.get("/api/addons/homeassistant/settings")
     assert r.status_code == 200
+    assert {f["name"] for f in r.json["fields"]} == {"ha_url", "ha_token"}
     saved = c.post("/api/addons/homeassistant/settings",
-                   json={"settings": {"ha_url": "http://ha.local:8123",
-                                      "ha_token": "test-token"}})
-    assert saved.status_code == 200
-    assert saved.json["settings"]["ha_url"] == "http://ha.local:8123"
+                   json={"ha_url": "http://ha.local:8123", "ha_token": "test-token"})
+    assert saved.status_code == 200 and saved.json["ok"] is True
     denied = c.post("/api/addons/command/settings",
-                    json={"settings": {"command": "echo unsafe"}})
+                    json={"command": "echo unsafe"})
     assert denied.status_code == 400
 
 def test_index_is_iframe_dashboard():
