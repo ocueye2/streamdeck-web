@@ -70,6 +70,7 @@ def test_addon_action_endpoint():
 def test_addon_global_settings_api_and_scope_validation(tmp_path, monkeypatch):
     import app as appmod
     monkeypatch.setattr(appmod, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(appmod, "ADDON_META_DIR", tmp_path / "addons-meta")
     r = c.get("/api/addons/homeassistant/settings")
     assert r.status_code == 200
     saved = c.post("/api/addons/homeassistant/settings",
