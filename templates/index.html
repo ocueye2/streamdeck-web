@@ -96,7 +96,11 @@ function addWidget(a,w){
  t.widgets.push(item);selectedWidget=item.id;save().then(()=>{render();toast("Widget added")}).catch(e=>toast(e.message));
 }
 function renderSettingsFields(){
- const defs=(settingsTarget.addon.settings||[]).filter(f=>(f.scope||"global")===settingsScope);
+ const widgetDef=settingsTarget.widgetDef;
+ const widgetFields=widgetDef?.settings||[];
+ const defs=settingsScope==="local"&&settingsTarget.widget&&widgetFields.length
+  ? widgetFields
+  : (settingsTarget.addon.settings||[]).filter(f=>(f.scope||"global")===settingsScope);
  const vals=settingsScope==="global"?settingsTarget.global:settingsTarget.local;
  $("settingsFields").innerHTML="";
  if(!defs.length){$("settingsFields").innerHTML='<p>This addon does not define any settings yet.</p>';return}
@@ -105,7 +109,7 @@ function renderSettingsFields(){
   const wrap=document.createElement("div");wrap.className="field";
   const label=document.createElement("label");label.textContent=f.label||f.name;wrap.appendChild(label);
   let input;
-  if(f.type==="select"){input=document.createElement("select");(f.options||[]).forEach(opt=>{const o=document.createElement("option");o.value=typeof opt==="object"?opt.value:opt;o.textContent=typeof opt==="object"?opt.label:opt;input.appendChild(o)});input.value=value}
+  if(f.type==="tab"||f.type==="select"){input=document.createElement("select");const options=f.type==="tab"?config.tabs.map(t=>({value:t.id,label:t.name})):(f.options||[]);options.forEach(opt=>{const o=document.createElement("option");o.value=typeof opt==="object"?opt.value:opt;o.textContent=typeof opt==="object"?opt.label:opt;input.appendChild(o)});input.value=value}
   else if(f.type==="checkbox"){input=document.createElement("input");input.type="checkbox";input.checked=!!value}
   else if(f.type==="textarea"||f.type==="json"){input=document.createElement("textarea");input.value=typeof value==="string"?value:JSON.stringify(value,null,2);if(f.type==="json")input.spellcheck=false}
   else{input=document.createElement("input");input.type=f.type==="number"?"number":f.type==="password"?"password":"text";input.value=value;input.placeholder=(f.type==="password"&&settingsTarget.configured?.[f.name])?"Saved — leave blank to keep":(f.placeholder||"")}
@@ -115,7 +119,7 @@ function renderSettingsFields(){
  });
 }
 async function openSettings(addonId,widget){
- const a=addon(addonId);if(!a)return;let global={},configured={};try{const response=await api("/api/addons/"+encodeURIComponent(addonId)+"/settings");(response.fields||[]).forEach(f=>{global[f.name]=f.type==="password"?"":(f.value??f.default??"");if(f.configured)configured[f.name]=true})}catch(e){toast(e.message);return}settingsTarget={addon:a,widget:widget,global:global,local:{...(widget?.settings||{})},configured:configured};
+ const a=addon(addonId);if(!a)return;let global={},configured={};try{const response=await api("/api/addons/"+encodeURIComponent(addonId)+"/settings");(response.fields||[]).forEach(f=>{global[f.name]=f.type==="password"?"":(f.value??f.default??"");if(f.configured)configured[f.name]=true})}catch(e){toast(e.message);return}const widgetDef=widget?(a.widgets||[]).find(x=>x.id===widget.widget):null;settingsTarget={addon:a,widget:widget,widgetDef:widgetDef,tabs:config.tabs,global:global,local:{...(widget?.settings||{})},configured:configured};
  settingsScope=widget?"local":"global";$("settingsTitle").textContent=(a.name||a.id)+" settings";
  $("settingsDescription").textContent=widget?"Global settings apply to every widget. Local settings apply only to this widget.":"Configure settings shared by all widgets from this addon.";
  $("globalTab").hidden=!widget;$("localTab").hidden=!widget;$("globalTab").classList.toggle("active",settingsScope==="global");$("localTab").classList.toggle("active",settingsScope==="local");
