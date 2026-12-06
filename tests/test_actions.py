@@ -608,14 +608,12 @@ def test_unknown_action_type():
     assert "unknown action type" in r.json["error"]
 
 
-def test_every_config_button_presses_without_unknown_type():
-    """Every button shipped in config.json must resolve to a known action
-    type when pressed the way the frontend sends it."""
+def test_default_widget_urls_are_available():
     cfg = c.get("/api/config").json
-    for menu in cfg["menus"]:
-        for b in menu["buttons"]:
-            r = c.post("/api/press", json={"action": b["action"]})
-            assert "unknown action type" not in str(r.json), (menu["title"], b["label"])
+    for tab in cfg["tabs"]:
+        for widget in tab["widgets"]:
+            r = c.get(f'/addons/{widget["addon"]}/widgets/{widget["widget"]}')
+            assert r.status_code == 200, widget
 
 
 # ---------- addon install / remove / settings ----------
@@ -752,15 +750,12 @@ def test_frontend_does_not_call_removed_ha_endpoint():
     assert "/api/ha/configured" not in (ROOT / "templates" / "index.html").read_text()
 
 
-def test_editor_is_addon_only():
-    # Every button is an addon button now: the editor has no action-type
-    # select and no per-type sections, just addon / action / arguments.
+def test_dashboard_uses_iframe_widgets_and_side_menu():
     html = (ROOT / "templates" / "index.html").read_text()
-    assert 'id="fAddonSel"' in html and 'id="fAddonAct"' in html and 'id="fAddonArgs"' in html
-    assert 'id="fType"' not in html and 'id="fHa"' not in html and 'id="fCmd"' not in html
-    assert 'refreshIcons' in html and '/api/icons?menu_id=' in html
-
-
+    assert '<iframe' in html
+    assert 'id="side"' in html
+    assert 'id="addWidget"' in html
+    assert 'id="resize"' not in html
 # ---------- icons ----------
 
 def test_mdi_search_returns_icons(monkeypatch, tmp_path):
