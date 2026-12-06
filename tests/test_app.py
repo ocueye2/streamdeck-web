@@ -70,7 +70,7 @@ def test_index_is_iframe_dashboard():
     assert 'id="side"' in html
     assert 'iframe' in html
     assert 'id="addWidget"' in html
-    assert 'postMessage' in html
+    assert 'addEventListener("message"' in html
 
 def test_health_reports_version():
     assert c.get("/health").json["version"] == (ROOT / "VERSION").read_text().strip()
