@@ -1,26 +1,22 @@
 {
-  "id": "navigate",
-  "name": "Move to tab",
-  "version": "2.0.0",
-  "description": "Navigate between dashboard tabs.",
-  "actions": [
-    {
-      "id": "go",
-      "label": "Go to tab",
-      "args": []
-    }
-  ],
-  "widgets": [
-    {
-      "id": "move_to_tab",
-      "name": "Move to tab",
-      "description": "Jump to another dashboard tab.",
-      "icon": "↗",
-      "sizes": [
-        "1x1",
-        "2x1"
-      ],
-      "default_size": "1x1"
-    }
-  ]
+  "id":"navigate",
+  "name":"Move to tab",
+  "version":"2.1.0",
+  "description":"Navigate between dashboard tabs.",
+  "actions":[{"id":"go","label":"Go to tab","args":[]}],
+  "widgets":[{
+    "id":"move_to_tab",
+    "name":"Move to tab",
+    "description":"Open a selected dashboard tab.",
+    "icon":"↗",
+    "sizes":["1x1","2x1","2x2"],
+    "default_size":"1x1"
+  }],
+  "settings":[{
+    "name":"target_tab",
+    "label":"Destination tab",
+    "type":"tab",
+    "description":"Choose which tab this button opens.",
+    "scope":"local"
+  }]
 }
