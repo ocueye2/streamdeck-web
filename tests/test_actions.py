@@ -325,14 +325,13 @@ def test_ha_state_icon_empty_when_unconfigured(isolated_meta, monkeypatch):
     assert addon_icon("homeassistant", "state", {"entity_id": "light.bed"}) == ""
 
 
-def test_icons_endpoint():
-    r = c.get("/api/icons?menu_id=home")
-    assert r.status_code == 200
-    assert "👋" in r.json["b7"]  # example hello icon
-    assert "→" in r.json["b4"]  # navigate right icon
-    assert r.json["b5"].startswith("<span")  # command icon is HTML
-    r = c.get("/api/icons?menu_id=nope")
-    assert r.status_code == 404
+def test_addon_widget_metadata_is_exposed():
+    command = c.get("/addons/command/widgets")
+    navigate = c.get("/addons/navigate/widgets")
+    assert command.status_code == 200
+    assert navigate.status_code == 200
+    assert command.json[0]["id"] == "command"
+    assert navigate.json[0]["id"] == "move_to_tab"
 
 
 # ---------- the command addon ----------
