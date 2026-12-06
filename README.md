@@ -11,6 +11,12 @@ pip install -r requirements.txt
 python3 app.py --host 0.0.0.0 --port 8120
 ```
 
+For Home Assistant widgets, configure the integration on the server:
+
+```bash
+HA_URL=http://homeassistant.local:8123 HA_TOKEN=your-long-lived-token python3 app.py --host 0.0.0.0
+```
+
 Open `http://<server-ip>:8120`.
 
 Configuration and installed addons are stored in the project directory when running from Python. For AppImage builds, writable data lives in `~/.config/streamdeck-web` or `$STREAMDECK_DATA_DIR`.
@@ -25,7 +31,7 @@ Configuration and installed addons are stored in the project directory when runn
 - Widgets can occupy multiple grid columns and rows.
 - Each widget is an iframe. The dashboard does not render addon-specific controls itself.
 
-The default dashboard contains only **Run CLI command** and **Move to tab**. Home Assistant is not included in the default layout; it remains an optional addon.
+The default dashboard contains only **Run CLI command** and **Move to tab**. Home Assistant is not placed on the default dashboard, but its optional light-control and entity-state widgets are available in the side menu.
 
 ## Addon architecture
 
