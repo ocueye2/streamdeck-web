@@ -24,14 +24,21 @@ Configuration and installed addons are stored in the project directory when runn
 ## Dashboard
 
 - Create multiple tabs.
-- Add widgets from the side menu while in Edit mode.
-- Drag widgets to rearrange them.
-- Resize widgets from their widget toolbar.
-- Remove widgets without uninstalling their addons.
+- Use the fixed left sidebar to select an addon and see its available widgets.
+- Use the add/edit/delete controls to manage widgets on the dashboard.
+- Drag widgets to rearrange them and resize them across multiple grid squares.
+- Open an addon's gear to edit generated global settings, shared by all its widgets.
+- Open a widget's settings to edit generated local settings for that widget only.
 - Widgets can occupy multiple grid columns and rows.
 - Each widget is an iframe. The dashboard does not render addon-specific controls itself.
 
 The default dashboard contains only **Run CLI command** and **Move to tab**. Home Assistant is not placed on the default dashboard, but its optional light-control and entity-state widgets are available in the side menu.
+
+## Addon settings
+
+Each addon's `addon.json` defines the fields used to generate its settings form. Global settings are saved server-side and shared by all widgets from that addon. Local settings are saved on each widget instance. Set each field's `scope` to `global` or `local`; the default scope is global. Password values stay server-side and are never passed to widget iframes.
+
+See [addon development](addons/README.md#generated-settings-forms) for the field format.
 
 ## Addon architecture
 
