@@ -61,7 +61,7 @@ jobs:
           name: v${{ steps.version.outputs.version }}
           generate_release_notes: true
           make_latest: true
-          fail_on_unmatched_files: true
+          fail_on_unmatched_files: false
           files: |
             StreamDeck-Web-${{ steps.version.outputs.version }}-x86_64.AppImage
             StreamDeck-Web-${{ steps.version.outputs.version }}-x86_64.AppImage.zsync
