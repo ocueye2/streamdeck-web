@@ -34,6 +34,8 @@ def test_legacy_config_migrates_to_widgets():
 def test_config_rejects_bad_widget_size():
     cfg = c.get("/api/config").json
     cfg["tabs"][0]["widgets"][0]["size"] = {"w": "wide", "h": 1}
+    cfg["tabs"][0]["widgets"][0]["size"] = {"w": 5, "h": 1}
+    assert c.post("/api/config", json=cfg).json["ok"] is True
     assert c.post("/api/config", json=cfg).status_code == 400
 
 def test_command_press():
