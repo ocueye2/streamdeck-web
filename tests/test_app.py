@@ -31,7 +31,10 @@ def test_legacy_config_migrates_to_widgets():
     assert len(cfg["tabs"][0]["widgets"]) == 2
     assert {w["widget"] for w in cfg["tabs"][0]["widgets"]} == {"command", "move_to_tab"}
 
-def test_config_rejects_bad_widget_size():
+def test_config_rejects_bad_widget_size(tmp_path, monkeypatch):
+    import app as appmod
+    monkeypatch.setattr(appmod, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(appmod, "CONFIG_FILE", tmp_path / "config.json")
     cfg = c.get("/api/config").json
     cfg["tabs"][0]["widgets"][0]["size"] = {"w": "wide", "h": 1}
     assert c.post("/api/config", json=cfg).status_code == 400
