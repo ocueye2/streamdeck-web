@@ -277,7 +277,7 @@ def _load_addon_module(addon_id):
         raise ValueError(f"addon {addon_id} has no main.py")
     name = _ADDON_MODULE_PREFIX + addon_id.replace("-", "_")
     sys.modules.pop(name, None)
-    spec = importlib.util.spec_from_file_location(name, main)
+    spec = importlib.util.spec_from_file_location(name, main, submodule_search_locations=[str(d)])
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
