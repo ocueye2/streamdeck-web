@@ -721,7 +721,7 @@ def addon_settings_api(addon_id):
     if not isinstance(values, dict):
         return jsonify({"ok": False, "error": "settings must be an object"}), 400
     fields = addon.get("settings") or []
-    allowed = {f.get("name"): f for f in fields if isinstance(f, dict) and f.get("name")}
+    allowed = {f.get("name"): f for f in fields if isinstance(f, dict) and f.get("name") and f.get("scope", "global") == "global"}
     clean = {}
     for name, value in values.items():
         if name not in allowed:
