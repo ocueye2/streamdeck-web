@@ -5,4 +5,19 @@
 set -e
 HERE="$(dirname "$(readlink -f "$0")")"
 export STREAMDECK_DATA_DIR="${STREAMDECK_DATA_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/streamdeck-web}"
+
+# Use the host's CA certificates. Browsers may trust certificates that a
+# bundled Python/OpenSSL build cannot find unless the host bundle is exposed.
+if [ -z "${SSL_CERT_FILE:-}" ]; then
+  for cert_file in /etc/ssl/certs/ca-certificates.crt /etc/ssl/cert.pem /etc/pki/tls/certs/ca-bundle.crt; do
+    if [ -r "$cert_file" ]; then
+      export SSL_CERT_FILE="$cert_file"
+      break
+    fi
+  done
+fi
+if [ -z "${SSL_CERT_DIR:-}" ] && [ -d /etc/ssl/certs ]; then
+  export SSL_CERT_DIR=/etc/ssl/certs
+fi
+
 exec "$HERE/usr/bin/streamdeck-web" "$@"
