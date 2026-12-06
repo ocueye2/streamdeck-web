@@ -196,40 +196,16 @@ def test_legacy_command_navigate_url_and_run_tests_run_at_press():
     assert r.json["ok"] is True and r.json["open_url"] == "https://example.com"
 
 
-def test_config_save_migrates_legacy_actions(restore_config):
-    cfg = c.get("/api/config").json
-    cfg["menus"][0]["buttons"].append({
-        "id": "tmp-ha", "label": "Tmp HA", "icon": "💡",
-        "action": {"type": "ha", "domain": "light", "service": "toggle",
-                   "entity_id": "light.bed"}})
-    cfg["menus"][0]["buttons"].append({
-        "id": "tmp-cmd", "label": "Tmp Cmd", "icon": "💻",
-        "action": {"type": "command", "command": "echo hi"}})
-    assert c.post("/api/config", json=cfg).json["ok"] is True
-    saved = c.get("/api/config").json
-    btn = [b for b in saved["menus"][0]["buttons"] if b["id"] == "tmp-ha"][0]
-    assert btn["action"]["type"] == "addon"
-    assert btn["action"]["addon"] == "homeassistant"
-    assert btn["action"]["action"] == "service"
-    btn = [b for b in saved["menus"][0]["buttons"] if b["id"] == "tmp-cmd"][0]
-    assert btn["action"] == {"type": "addon", "addon": "command", "action": "run",
-                             "params": {"command": "echo hi"}}
-
-
-def test_editor_flow_end_to_end(fake_ha, restore_config):
-    """The exact flow a user hits in the Edit dialog: create an HA button,
-    save it, then press it — it must execute, not fail as unknown type."""
-    cfg = c.get("/api/config").json
-    cfg["menus"][0]["buttons"].append({
-        "id": "tmp-ha2", "label": "Tmp HA 2", "icon": "💡",
-        "action": {"type": "ha", "domain": "light", "service": "toggle",
-                   "entity_id": "light.bed"}})
-    assert c.post("/api/config", json=cfg).json["ok"] is True
-    saved = c.get("/api/config").json
-    btn = [b for b in saved["menus"][0]["buttons"] if b["id"] == "tmp-ha2"][0]
-    r = c.post("/api/press", json={"action": btn["action"]})
-    assert r.json["ok"] is True
-    assert fake_ha.requests[-1]["path"] == "/api/services/light/toggle"
+def test_legacy_config_migration_keeps_supported_default_widgets():
+    from app import migrate_config
+    cfg = migrate_config({"menus": [{"id": "home", "title": "Home", "buttons": [
+        {"id": "ha", "action": {"type": "ha", "entity_id": "light.bed"}},
+        {"id": "cmd", "label": "Echo", "action": {"type": "command", "command": "echo hi"}},
+        {"id": "nav", "label": "Next", "action": {"type": "navigate", "direction": "right"}}
+    ]}]})
+    widgets = cfg["tabs"][0]["widgets"]
+    assert [w["widget"] for w in widgets] == ["command", "move_to_tab"]
+    assert widgets[0]["settings"]["command"] == "echo hi"
 
 
 # ---------- Home Assistant addon against a fake server ----------
@@ -349,14 +325,13 @@ def test_ha_state_icon_empty_when_unconfigured(isolated_meta, monkeypatch):
     assert addon_icon("homeassistant", "state", {"entity_id": "light.bed"}) == ""
 
 
-def test_icons_endpoint():
-    r = c.get("/api/icons?menu_id=home")
-    assert r.status_code == 200
-    assert "👋" in r.json["b7"]  # example hello icon
-    assert "→" in r.json["b4"]  # navigate right icon
-    assert r.json["b5"].startswith("<span")  # command icon is HTML
-    r = c.get("/api/icons?menu_id=nope")
-    assert r.status_code == 404
+def test_addon_widget_metadata_is_exposed():
+    command = c.get("/addons/command/widgets")
+    navigate = c.get("/addons/navigate/widgets")
+    assert command.status_code == 200
+    assert navigate.status_code == 200
+    assert command.json[0]["id"] == "command"
+    assert navigate.json[0]["id"] == "move_to_tab"
 
 
 # ---------- the command addon ----------
@@ -620,27 +595,10 @@ def test_url_press():
     assert r.json["ok"] is True and r.json["open_url"] == "https://example.com"
 
 
-def test_press_by_menu_and_button_id():
-    r = c.post("/api/press", json={"menu_id": "home", "button_id": "b7"})
+def test_widget_action_endpoint_runs_command():
+    r = c.post("/addons/command/actions/run", json={"command": "echo 21.5"})
     assert r.json["ok"] is True
-    r = c.post("/api/press", json={"menu_id": "home", "button_id": "nope"})
-    assert r.json["ok"] is False
-
-
-def test_press_by_id_saves_result_on_the_button(restore_config):
-    # Whatever the action printed is stored on the button, so the deck
-    # shows it until the button is pressed again.
-    cfg = c.get("/api/config").json
-    cfg["menus"][0]["buttons"].append({
-        "id": "tmp-result", "label": "Tmp Result", "icon": "🌡️",
-        "action": {"type": "addon", "addon": "command", "action": "run",
-                   "params": {"command": "echo 21.5"}}})
-    assert c.post("/api/config", json=cfg).json["ok"] is True
-    r = c.post("/api/press", json={"menu_id": "home", "button_id": "tmp-result"})
-    assert r.json["ok"] is True and r.json["result"] == "21.5"
-    saved = c.get("/api/config").json
-    btn = [b for b in saved["menus"][0]["buttons"] if b["id"] == "tmp-result"][0]
-    assert btn["result"] == "21.5"
+    assert r.json["stdout"].strip() == "21.5"
 
 
 def test_unknown_action_type():
@@ -649,14 +607,12 @@ def test_unknown_action_type():
     assert "unknown action type" in r.json["error"]
 
 
-def test_every_config_button_presses_without_unknown_type():
-    """Every button shipped in config.json must resolve to a known action
-    type when pressed the way the frontend sends it."""
+def test_default_widget_urls_are_available():
     cfg = c.get("/api/config").json
-    for menu in cfg["menus"]:
-        for b in menu["buttons"]:
-            r = c.post("/api/press", json={"action": b["action"]})
-            assert "unknown action type" not in str(r.json), (menu["title"], b["label"])
+    for tab in cfg["tabs"]:
+        for widget in tab["widgets"]:
+            r = c.get(f'/addons/{widget["addon"]}/widgets/{widget["widget"]}')
+            assert r.status_code == 200, widget
 
 
 # ---------- addon install / remove / settings ----------
@@ -793,15 +749,12 @@ def test_frontend_does_not_call_removed_ha_endpoint():
     assert "/api/ha/configured" not in (ROOT / "templates" / "index.html").read_text()
 
 
-def test_editor_is_addon_only():
-    # Every button is an addon button now: the editor has no action-type
-    # select and no per-type sections, just addon / action / arguments.
+def test_dashboard_uses_iframe_widgets_and_side_menu():
     html = (ROOT / "templates" / "index.html").read_text()
-    assert 'id="fAddonSel"' in html and 'id="fAddonAct"' in html and 'id="fAddonArgs"' in html
-    assert 'id="fType"' not in html and 'id="fHa"' not in html and 'id="fCmd"' not in html
-    assert 'refreshIcons' in html and '/api/icons?menu_id=' in html
-
-
+    assert '<iframe' in html
+    assert 'id="side"' in html
+    assert 'id="addWidget"' in html
+    assert 'id="resize"' not in html
 # ---------- icons ----------
 
 def test_mdi_search_returns_icons(monkeypatch, tmp_path):

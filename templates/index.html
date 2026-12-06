@@ -1,608 +1,71 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>StreamDeck Web</title>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101114"><title>StreamDeck Web</title>
 <style>
-/* iiSU / Mizu theme — liquid-glass console launcher look:
-   dark dotted background, glossy aqua tiles, glass panels,
-   after iiSU (Android emulation frontend, 3DS home menu + PSP XMB vibes) */
-:root{--bg:#04070e;--text:#eef6ff;--muted:#9fb4d8;--aqua:#4dd8ff;--aqua2:#35e0c8;--accent:#4dd8ff}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow:hidden;height:100dvh;
-  background:
-    radial-gradient(600px 400px at 85% -10%,rgba(77,216,255,.16),transparent 60%),
-    radial-gradient(500px 380px at -10% 110%,rgba(53,224,200,.12),transparent 60%),
-    radial-gradient(rgba(255,255,255,.13) 1px,transparent 1.6px),
-    linear-gradient(180deg,#070d1a,#04070e 55%,#03060c);
-  background-size:auto,auto,26px 26px,auto}
-#statusbar{display:flex;justify-content:space-between;align-items:center;padding:10px 20px 0;font-size:13px;color:var(--muted);letter-spacing:.02em}
-#statusbar #clock{font-size:15px;font-weight:700;color:var(--text)}
-#statusbar .sb-right{display:flex;gap:12px;align-items:center}
-header{display:flex;justify-content:space-between;align-items:flex-start;padding:10px 20px 8px}
-h1{margin:0;font-size:30px;font-weight:800;letter-spacing:-.02em;text-shadow:0 2px 18px rgba(77,216,255,.35)}
-.sub{color:var(--muted);font-size:13px;margin-top:4px}
-.topbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-button.chip{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.05));color:var(--text);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
-button.chip.on{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
-#grid{display:grid;gap:14px;padding:14px 16px 76px;overflow-y:auto;height:calc(100dvh - 118px)}
-.btn{background:linear-gradient(165deg,rgba(255,255,255,.16),rgba(255,255,255,.04) 55%,rgba(77,216,255,.10));border:1px solid rgba(255,255,255,.28);border-radius:22px;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer;user-select:none;touch-action:manipulation;backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 24px rgba(0,0,0,.35)}
-.btn:active{transform:scale(.96);border-color:var(--aqua);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 0 2px rgba(77,216,255,.45),0 10px 24px rgba(0,0,0,.35)}
-.btn .icon{font-size:34px;line-height:1;width:60px;height:60px;display:flex;align-items:center;justify-content:center;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.30),rgba(255,255,255,.07));border:1px solid rgba(255,255,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.55),0 6px 14px rgba(0,0,0,.35)}
-.btn .label{font-size:14px;font-weight:600;text-align:center;padding:0 6px;text-shadow:0 1px 6px rgba(0,0,0,.5)}
-/* The last result an action printed — e.g. a temperature, a song, a test
-   summary — lives on the button until it is pressed again. */
-.btn .result{font-size:12px;font-weight:600;color:var(--aqua);text-align:center;padding:0 6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.5)}
-.btn.add{border-style:dashed;color:var(--muted)}
-.edge{position:fixed;top:50%;transform:translateY(-50%);background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.3);color:#fff;width:44px;height:64px;border-radius:16px;font-size:20px;z-index:5;backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
-#left{left:6px}#right{right:6px}
-#navhint{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);color:var(--muted);font-size:12px;text-align:center;padding:8px 16px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);border-radius:999px;backdrop-filter:blur(10px);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis;z-index:5}
-#toast{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(10,18,32,.9);border:1px solid rgba(77,216,255,.4);padding:10px 16px;border-radius:999px;font-size:14px;max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none;z-index:20;backdrop-filter:blur(10px)}
-dialog{background:linear-gradient(170deg,#16203a,#0b1220);color:var(--text);border:1px solid rgba(255,255,255,.25);border-radius:20px;max-width:520px;width:92vw;padding:20px;box-shadow:0 24px 60px rgba(0,0,0,.6)}
-dialog input,dialog select,dialog textarea{width:100%;background:rgba(255,255,255,.07);color:var(--text);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px;margin:6px 0 12px;font-size:15px}
-dialog label{font-size:13px;color:var(--muted)}
-.icons{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin:6px 0 12px}
-.icons span{font-size:24px;text-align:center;padding:6px;border-radius:12px;cursor:pointer;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12)}
-.icons span.sel{outline:2px solid var(--accent);background:rgba(77,216,255,.18)}
-.row{display:flex;gap:8px;justify-content:flex-end}
-.row button{padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:var(--text);cursor:pointer}
-.row button.primary{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
-.danger{color:#f87171!important}
-/* Page transitions — moving between menus slides the grid in from the
-   direction you came from, so swipes/arrows feel like moving through
-   space instead of a hard cut. Same treatment for the Add-ons view. */
-@keyframes slideInRight{from{opacity:0;transform:translateX(48px)}to{opacity:1;transform:translateX(0)}}
-@keyframes slideInLeft{from{opacity:0;transform:translateX(-48px)}to{opacity:1;transform:translateX(0)}}
-@keyframes slideInDown{from{opacity:0;transform:translateY(48px)}to{opacity:1;transform:translateY(0)}}
-@keyframes slideInUp{from{opacity:0;transform:translateY(-48px)}to{opacity:1;transform:translateY(0)}}
-.anim-right{animation:slideInRight .22s ease-out}
-.anim-left{animation:slideInLeft .22s ease-out}
-.anim-down{animation:slideInDown .22s ease-out}
-.anim-up{animation:slideInUp .22s ease-out}
-@media (prefers-reduced-motion:reduce){.anim-right,.anim-left,.anim-down,.anim-up{animation:none}}
-/* Add-ons view — its own full-screen menu, not a popup dialog */
-#addonsView{padding:14px 16px 76px;overflow-y:auto;height:calc(100dvh - 118px)}
-.viewhead{display:flex;align-items:center;gap:12px;padding:2px 0 12px}
-.viewhead h2{margin:0;font-size:24px;font-weight:800;letter-spacing:-.02em}
-.addoncard{border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:12px;margin-bottom:10px;background:linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.03))}
-#addonsView input{width:100%;background:rgba(255,255,255,.07);color:var(--text);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px;margin:6px 0 12px;font-size:15px}
-#addonsView label{font-size:13px;color:var(--muted)}
-#addonsView .row button{padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:var(--text);cursor:pointer}
-#addonsView .row button.primary{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
-/* Settings view — same full-screen treatment as the Add-ons view */
-#settingsView{padding:14px 16px 76px;overflow-y:auto;height:calc(100dvh - 118px)}
-#settingsView input,#settingsView select{width:100%;background:rgba(255,255,255,.07);color:var(--text);border:1px solid rgba(255,255,255,.22);border-radius:12px;padding:10px;margin:6px 0 12px;font-size:15px}
-#settingsView label{font-size:13px;color:var(--muted)}
-#settingsView .row button{padding:10px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:var(--text);cursor:pointer}
-#settingsView .row button.primary{background:linear-gradient(180deg,#7ce7ff,#2fb9ef);border-color:#7ce7ff;color:#04222e;font-weight:700}
-.setcard{border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:14px;margin-bottom:12px;background:linear-gradient(165deg,rgba(255,255,255,.10),rgba(255,255,255,.03))}
-.setcard h3{margin:0 0 6px;font-size:16px}
-.setcard p{margin:0 0 8px;font-size:13px;color:var(--muted)}
-#bgPreview{max-width:100%;max-height:140px;border-radius:12px;display:none;margin:4px 0 8px;border:1px solid rgba(255,255,255,.25)}
-#fIconPreview{max-width:120px;max-height:120px;border-radius:12px;display:none;margin:4px 0 8px;border:1px solid rgba(255,255,255,.25)}
-/* Left drawer — the add palette. Slides out from the left; drag (or
-   tap) an item onto the grid to add a button for that add-on action. */
-#drawer{position:fixed;top:0;left:0;bottom:0;width:min(320px,86vw);z-index:30;transform:translateX(-105%);transition:transform .22s ease-out;background:linear-gradient(170deg,#16203a,#0b1220);border-right:1px solid rgba(255,255,255,.25);box-shadow:24px 0 60px rgba(0,0,0,.5);padding:16px;overflow-y:auto}
-#drawer.open{transform:translateX(0)}
-#drawerBackdrop{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:25;display:none}
-#drawerBackdrop.show{display:block}
-.pal-group{margin-bottom:14px}
-.pal-group h4{margin:0 0 6px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
-.pal-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);margin-bottom:6px;cursor:grab;user-select:none;touch-action:pan-y}
-.pal-item:active{cursor:grabbing}
-.pal-item .dot{font-size:20px}
-.pal-item b{font-size:14px}
-.pal-item small{display:block;color:var(--muted);font-size:12px}
-#dragGhost{position:fixed;z-index:40;pointer-events:none;opacity:.92;transform:translate(-50%,-50%) scale(.9);box-shadow:0 18px 40px rgba(0,0,0,.6)}
-.btn.drop-before{box-shadow:inset 4px 0 0 var(--aqua),0 10px 24px rgba(0,0,0,.35)}
-#grid.drop-hint{outline:2px dashed rgba(77,216,255,.6);outline-offset:-6px;border-radius:22px}
-.btn .icon img{width:100%;height:100%;object-fit:cover;border-radius:14px;display:block}
-@media (prefers-reduced-motion:reduce){[id="drawer"]{transition:none}}
-</style></head><body>
-<div id="statusbar"><span id="clock">--:--</span><span class="sb-right"><span id="appversion"></span><span id="dateline"></span><span id="battery"></span></span></div>
-<header>
-  <div><h1 id="title">…</h1><div class="sub" id="sub"></div></div>
-  <div class="topbtns">
-    <button class="chip" id="drawerBtn" title="Add buttons">☰ Add</button>
-    <button class="chip" id="settingsBtn" title="Settings">⚙️</button>
-    <button class="chip" id="haChip" title="Home Assistant settings">HA: …</button>
-    <button class="chip" id="addonsBtn">🧩 Add-ons</button>
-    <button class="chip" id="editBtn">✏️ Edit</button>
-  </div>
-</header>
-<div id="drawerBackdrop"></div>
-<aside id="drawer" aria-label="Add buttons">
-  <div class="viewhead"><h2>Add buttons</h2><button class="chip" id="drawerClose" style="margin-left:auto">✕</button></div>
-  <p style="font-size:13px;color:var(--muted);margin:0 0 12px">Drag an item onto the grid — or just tap it — to add a button for it.</p>
-  <div id="palList">Loading…</div>
-</aside>
-<div id="navhint">‹ › ↑ ↓ Switch menu &nbsp;·&nbsp; Tap a tile to run it</div>
-<button class="edge" id="left">‹</button>
-<button class="edge" id="right">›</button>
-<main id="grid"></main>
-
-<section id="addonsView" hidden>
-  <div class="viewhead">
-    <button class="chip" id="addonsBack">← Back</button>
-    <h2>Add-ons</h2>
-  </div>
-  <div id="addonsHome">
-    <div id="addonsListView"></div>
-    <div class="install">
-      <label>Install from GitHub — paste a repo URL</label>
-      <input id="installUrl" placeholder="https://github.com/owner/repo">
-      <div class="row"><button type="button" id="installBtn" class="primary">Install</button></div>
-      <div id="installMsg" style="font-size:13px;color:var(--muted);margin-top:8px"></div>
-    </div>
-  </div>
-  <div id="settingsPanel" hidden>
-    <button class="chip" id="settingsBack">← All add-ons</button>
-    <h3 id="settingsTitle" style="margin:14px 0 10px">Settings</h3>
-    <div id="settingsFields"></div>
-    <div class="row"><button type="button" id="settingsSave" class="primary">Save</button></div>
-  </div>
-</section>
-
-<section id="settingsView" hidden>
-  <div class="viewhead">
-    <button class="chip" id="settingsBackBtn">← Back</button>
-    <h2>Settings</h2>
-  </div>
-  <div class="setcard">
-    <h3>Grid</h3>
-    <p>How many buttons across each row.</p>
-    <label>Columns</label>
-    <select id="setCols">
-      <option value="2">2</option><option value="3">3</option><option value="4">4</option>
-      <option value="5">5</option><option value="6">6</option><option value="7">7</option>
-      <option value="8">8</option>
-    </select>
-  </div>
-  <div class="setcard">
-    <h3>Background</h3>
-    <p>An image behind the deck. Leave empty for the default dotted background.</p>
-    <img id="bgPreview" alt="Background preview">
-    <label>Background image</label>
-    <input type="file" id="bgFile" accept="image/*">
-    <div class="row" style="justify-content:flex-start"><button type="button" id="bgRemove">Remove background</button></div>
-  </div>
-  <div class="row"><button type="button" id="settingsSaveBtn" class="primary">Save settings</button></div>
-</section>
-
-<div id="toast"></div>
-
-<dialog id="dlg"><form method="dialog" id="dlgForm">
-  <h3 style="margin:0 0 10px" id="dlgTitle">Edit button</h3>
-  <label>Label</label><input id="fLabel">
-  <label>Fallback icon — tap one (shown if the add-on's icon is empty)</label><div class="icons" id="fIcons"></div>
-  <label>Icon image — upload a picture (overrides the add-on's icon)</label>
-  <img id="fIconPreview" alt="Icon preview">
-  <input type="file" id="fIconFile" accept="image/*">
-  <div class="row" style="justify-content:flex-start;margin-bottom:12px"><button type="button" id="fIconRemove">Remove icon image</button></div>
-  <div id="fAddon">
-    <label>Addon</label><select id="fAddonSel"></select>
-    <label>Action</label><select id="fAddonAct"></select>
-    <div id="fAddonArgs"></div>
-  </div>
-  <div class="row">
-    <button type="button" class="danger" id="delBtn">Delete</button>
-    <button type="button" id="cancelBtn">Cancel</button>
-    <button type="button" class="primary" id="saveBtn">Save</button>
-  </div>
-</form></dialog>
-
+:root{color-scheme:dark;--bg:#101114;--panel:#1c1d22;--panel2:#25262d;--text:#f5f5f7;--muted:#989aa4;--accent:#0a84ff;--line:#34353d;--shadow:0 14px 38px #0005}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -15%,#273143 0,transparent 42%),var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+header{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;border-bottom:1px solid #ffffff0c;position:sticky;top:0;background:#101114dc;backdrop-filter:blur(22px);z-index:5}
+.brand{font-size:20px;font-weight:750;letter-spacing:-.5px}.actions{display:flex;gap:9px;align-items:center}
+button{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:9px 14px}button:hover{border-color:#656875}button.primary{background:var(--accent);border-color:var(--accent);color:white}button.ghost{background:transparent}
+main{max-width:1500px;margin:auto;padding:26px 28px 60px}.tabs{display:flex;align-items:center;gap:8px;margin-bottom:24px;overflow:auto}.tab{border-radius:999px;padding:9px 16px;background:transparent;border-color:transparent;color:var(--muted);white-space:nowrap}.tab.active{background:#ffffff13;color:var(--text);border-color:#ffffff12}
+.heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:18px}.heading h1{font-size:29px;letter-spacing:-1px;margin:0}.heading p{color:var(--muted);margin:6px 0 0}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:170px;gap:14px;grid-auto-flow:dense}
+.widget{position:relative;min-width:0;min-height:0;border:1px solid #ffffff12;border-radius:23px;background:var(--panel);overflow:hidden;box-shadow:var(--shadow);transition:border-color .18s,transform .18s}
+.widget iframe{width:100%;height:100%;border:0;display:block;background:transparent}
+.widget.w2{grid-column:span 2}.widget.w3{grid-column:span 3}.widget.w4{grid-column:span 4}.widget.h2{grid-row:span 2}.widget.h3{grid-row:span 3}
+.editing .widget{outline:1px dashed #ffffff55;outline-offset:2px;cursor:grab}.editing .widget:active{cursor:grabbing}.widget-tools{display:none;position:absolute;top:9px;right:9px;z-index:2;gap:5px}.editing .widget-tools{display:flex}.widget-tools button{padding:5px 9px;background:#111c;border-color:#ffffff35;backdrop-filter:blur(10px);font-size:12px}.widget-tools .remove{color:#ff6961}
+.empty{border:1px dashed #454751;border-radius:22px;display:grid;place-items:center;color:var(--muted);min-height:180px;grid-column:1/-1}
+#side{position:fixed;inset:0 0 0 auto;width:min(390px,92vw);background:#1a1b20;z-index:20;transform:translateX(105%);transition:transform .22s ease;box-shadow:-20px 0 60px #0008;border-left:1px solid var(--line);padding:22px;overflow:auto}#side.open{transform:none}#scrim{position:fixed;inset:0;background:#0008;z-index:19;display:none}#scrim.show{display:block}
+.sidehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.sidehead h2{margin:0;font-size:21px}.search{width:100%;padding:12px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);color:var(--text);margin-bottom:16px}
+.addon-group{margin:18px 0}.addon-group h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0 0 9px}
+.widget-option{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:15px;padding:12px;margin:8px 0}
+.option-icon{width:40px;height:40px;border-radius:12px;background:#ffffff0d;display:grid;place-items:center;font-size:21px}.option-info{flex:1;min-width:0}.option-info b{display:block}.option-info small{color:var(--muted)}
+#editbar{display:none;gap:8px;align-items:center;color:var(--muted);font-size:13px}.editing #editbar{display:flex}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:22px;width:min(440px,92vw)}dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}dialog label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}dialog input,dialog select{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:11px;border-radius:10px}dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:12px 0 0}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#303139;border:1px solid #ffffff25;border-radius:999px;padding:11px 18px;z-index:50;display:none;box-shadow:var(--shadow)}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:155px}.widget.w3,.widget.w4{grid-column:span 2}header{padding:0 16px}main{padding:20px 16px 50px}}
+@media(max-width:480px){.brand{font-size:17px}header{height:64px;padding:0 12px}.actions button{padding:8px 10px;font-size:13px}.grid{gap:10px;grid-auto-rows:145px}.widget{border-radius:18px}.heading h1{font-size:24px}}
+</style>
+</head>
+<body>
+<header><div class="brand">◈ StreamDeck</div><div class="actions"><div id="editbar"><button id="addTab" class="ghost">＋ Tab</button></div><button id="addWidget" class="ghost" hidden>＋ Widget</button><button id="edit">Edit</button></div></header>
+<main><nav class="tabs" id="tabs"></nav><div class="heading"><div><h1 id="tabTitle">Home</h1><p id="subtitle">Your space, your controls.</p></div></div><section class="grid" id="grid"></section></main>
+<div id="scrim"></div><aside id="side"><div class="sidehead"><h2>Add a widget</h2><button id="closeSide">✕</button></div><input class="search" id="search" placeholder="Search widgets"><div id="options"></div><hr style="border:0;border-top:1px solid var(--line);margin:22px 0"><h3>Install an addon</h3><p style="color:var(--muted);font-size:13px">Paste a GitHub addon URL. Restart the app after installing so its routes can be loaded.</p><input class="search" id="installUrl" placeholder="https://github.com/user/addon"><button class="primary" id="installAddon">Install addon</button></aside>
+<dialog id="tabDialog"><form method="dialog"><h2>New tab</h2><label>Tab name</label><input id="newTabName" maxlength="32" placeholder="e.g. Media"><menu><button value="cancel">Cancel</button><button class="primary" id="saveTab" value="default">Create</button></menu></form></dialog>
+<dialog id="widgetSettingsDialog"><form method="dialog"><h2>Widget settings</h2><label>Command to run</label><input id="commandSetting" placeholder="e.g. uname -a"><menu><button value="cancel">Cancel</button><button class="primary" id="saveWidgetSettings" value="default">Save</button></menu></form></dialog>
+<dialog id="sizeDialog"><form method="dialog"><h2>Add widget</h2><p id="sizeName" style="color:var(--muted)"></p><label>Widget size</label><select id="sizePreset"></select><menu><button value="cancel">Cancel</button><button class="primary" id="confirmAdd" value="default">Add widget</button></menu></form></dialog>
+<div class="toast" id="toast"></div>
 <script>
-let cfg={menus:[],columns:4,background_image:''}, cur=null, edit=false, editing=null, selIcon='💡', selIconImage='', addonsOpen=false, settingsOpen=false, drawerOpen=false, bgImage='', pendingInsertAt=null;
-const ICONS=['💡','🔵','🔴','🟢','🎬','🌙','🔒','🔊','🔇','⏯️','⏭️','⏮️','🏠','🚪','🌡️','💨','📺','🎵','🎮','💻','🔌','🚗','☕','⏰','📷','🔔','✨','⚡','🧹','🌡️','👋','➡️','⬅️','⬆️','⬇️','⭐','❤️'];
-async function load(){cfg=await (await fetch('/api/config')).json(); if(!cur) cur=cfg.menus[0]; bgImage=cfg.background_image||''; render(); applyBackground(); updateHaChip();}
-// The deck's background: the theme's glow + dotted layers, with an
-// uploaded image (Settings → Background) layered over the dark base.
-const BG_LAYERS=[
- 'radial-gradient(600px 400px at 85% -10%,rgba(77,216,255,.16),transparent 60%)',
- 'radial-gradient(500px 380px at -10% 110%,rgba(53,224,200,.12),transparent 60%)',
- 'radial-gradient(rgba(255,255,255,.13) 1px,transparent 1.6px)'];
-function applyBackground(){
-  const b=document.body;
-  if(bgImage){
-    b.style.backgroundImage=[...BG_LAYERS,`url("${String(bgImage).replace(/"/g,'')}")`,'linear-gradient(180deg,#070d1a,#04070e 55%,#03060c)'].join(',');
-    b.style.backgroundSize='auto,auto,26px 26px,cover,auto';
-    b.style.backgroundPosition='center,center,center,center,center';
-  }else{
-    b.style.backgroundImage=''; b.style.backgroundSize=''; b.style.backgroundPosition='';
-  }
-}
-async function updateHaChip(){
-  const chip=document.getElementById('haChip');
-  try{
-    const s=await (await fetch('/api/addons/homeassistant/settings')).json();
-    const url=(s.fields||[]).find(f=>f.name==='ha_url');
-    chip.textContent='HA: '+((url&&url.value)?'✓':'not set');
-  }catch(e){ chip.textContent='HA: —'; }
-}
-function menuAt(x,y){return cfg.menus.find(m=>m.x===x&&m.y===y)}
-function go(dir){ if(!cur||addonsOpen) return; const d={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]}[dir]; const n=menuAt(cur.x+d[0],cur.y+d[1]); if(n){cur=n; render(dir);} else toast('No menu that way'); }
-function toast(t){const e=document.getElementById('toast'); e.textContent=t; e.style.display='block'; setTimeout(()=>e.style.display='none',2200);}
-function render(dir){
-  document.getElementById('title').textContent=cur?cur.title:'No menus';
-  const neigh=[]; if(menuAt(cur.x,cur.y-1))neigh.push('↑'); if(menuAt(cur.x,cur.y+1))neigh.push('↓'); if(menuAt(cur.x-1,cur.y))neigh.push('←'); if(menuAt(cur.x+1,cur.y))neigh.push('→');
-  document.getElementById('sub').textContent=(cur?cur.buttons.length+' buttons':'')+(neigh.length?' · Menus: '+neigh.join(' '):'');
-  document.getElementById('left').style.display=menuAt(cur.x-1,cur.y)?'':'none';
-  document.getElementById('right').style.display=menuAt(cur.x+1,cur.y)?'':'none';
-  const g=document.getElementById('grid'); g.style.gridTemplateColumns=`repeat(${cfg.columns||4},1fr)`;
-  g.innerHTML='';
-  (cur?cur.buttons:[]).forEach(b=>{
-    const d=document.createElement('div'); d.className='btn'; d.dataset.bid=b.id;
-    const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    const iconHtml=b.icon_image?`<img src="${esc(b.icon_image)}" alt="" draggable="false">`:(b.icon||'🔘');
-    d.innerHTML=`<div class="icon">${iconHtml}</div><div class="label">${esc(b.label||'')}</div>`+(b.result?`<div class="result">${esc(b.result)}</div>`:'');
-    d.onclick=()=> edit?openEdit(b):press(b);
-    g.appendChild(d);
-  });
-  refreshIcons();
-  if(edit){ const a=document.createElement('div'); a.className='btn add'; a.textContent='+ Add button'; a.onclick=()=>openEdit(null); g.appendChild(a);
-    const m=document.createElement('div'); m.className='btn add'; m.textContent='+ Add menu'; m.onclick=addMenu; g.appendChild(m); }
-  if(dir){ // slide the new menu in from the direction you came from
-    const anim=el=>{ ['anim-right','anim-left','anim-up','anim-down'].forEach(c=>el.classList.remove(c)); void el.offsetWidth; el.classList.add('anim-'+dir); };
-    anim(g); anim(document.getElementById('title'));
-  }
-}
-async function refreshIcons(){
-  // Each button's icon is HTML from its add-on (icon()), so a button can
-  // show live state as its icon. An add-on that returns nothing leaves
-  // the button's fallback emoji icon alone.
-  if(!cur) return;
-  try{
-    const icons=await (await fetch('/api/icons?menu_id='+encodeURIComponent(cur.id))).json();
-    for(const [bid,html] of Object.entries(icons)){
-      const el=document.querySelector(`.btn[data-bid="${bid}"] .icon`);
-      if(el&&html) el.innerHTML=html;
-    }
-  }catch(e){ /* icons are decoration — a failed fetch keeps the emoji */ }
-}
-async function press(b){
-  if(navigator.vibrate) navigator.vibrate(10);
-  const r=await fetch('/api/press',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:b.action})});
-  const j=await r.json();
-  if(j.navigate){ go(j.navigate); return; }
-  if(j.open_url){ window.open(j.open_url,'_blank'); return; }
-  if(j.ok){
-    // Whatever the action printed goes on the button — live state at a
-    // glance — and is saved with the config so it survives a reload.
-    const disp=j.result||j.message||((j.stdout||'').split('\n').find(l=>l.trim())||'').trim();
-    if(disp){ b.result=String(disp).slice(0,120); await save(); render(); }
-    refreshIcons(); // the press may have changed what the icon shows
-  }
-  toast(j.ok?(j.message||(j.stdout||'').trim()||'Done'):(j.error||(j.stderr||'').trim().split('\n').pop()||'Failed'));
-}
-function addMenu(){
-  const title=prompt('New menu title?'); if(!title) return;
-  const xs=cfg.menus.map(m=>m.x), ys=cfg.menus.map(m=>m.y);
-  const m={id:'m'+Date.now(),title,x:Math.max(...xs,0)+1,y:0,buttons:[]};
-  cfg.menus.push(m); save(); cur=m; render();
-}
-async function save(){
-  await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
-  // The server stores actions in canonical form (e.g. legacy HA actions
-  // become addon calls) — re-read so the buttons on screen match what
-  // the server will actually run when pressed.
-  cfg=await (await fetch('/api/config')).json();
-  if(cur) cur=cfg.menus.find(m=>m.id===cur.id)||cfg.menus[0];
-}
-let addonsCache=null;
-async function getAddons(){
-  if(!addonsCache) addonsCache=await (await fetch('/api/addons')).json();
-  return addonsCache;
-}
-// Editor: pick an addon, then one of its actions, then fill in that
-// action's arguments — every button is an addon button, including
-// "run a command", "go to a menu" and "open a URL" (those are the
-// command, navigate and url addons). Argument fields follow the arg
-// type in addon.json: text, select (options), menu (a menu picker),
-// json (a JSON string, parsed by the server before run() sees it).
-function syncAddonActions(){
-  const addons=addonsCache||[];
-  const sel=document.getElementById('fAddonSel');
-  const act=document.getElementById('fAddonAct');
-  const addon=addons.find(a=>a.id===sel.value)||addons[0];
-  const actions=(addon&&addon.actions)||[];
-  act.innerHTML=actions.map(a=>`<option value="${a.id}">${a.label||a.id}</option>`).join('')||'<option value="">(no actions)</option>';
-  syncAddonArgs();
-}
-function syncAddonArgs(prefill){
-  const addons=addonsCache||[];
-  const addon=addons.find(a=>a.id===document.getElementById('fAddonSel').value);
-  const act=((addon&&addon.actions)||[]).find(a=>a.id===document.getElementById('fAddonAct').value);
-  const box=document.getElementById('fAddonArgs');
-  box.innerHTML='';
-  ((act&&act.args)||[]).forEach(f=>{
-    const lab=document.createElement('label'); lab.textContent=f.label||f.name; box.appendChild(lab);
-    let inp;
-    const val=(prefill&&prefill[f.name]!=null)?prefill[f.name]:(f.default||'');
-    if(f.type==='select'){
-      inp=document.createElement('select');
-      (f.options||[]).forEach(o=>{
-        const v=typeof o==='string'?o:o.value, t=typeof o==='string'?o:(o.label||o.value);
-        inp.innerHTML+=`<option value="${v}">${t}</option>`;
-      });
-      inp.value=val;
-    }else if(f.type==='menu'){
-      inp=document.createElement('select');
-      (cfg.menus||[]).forEach(m=>{ inp.innerHTML+=`<option value="${m.id}">${m.title}</option>`; });
-      inp.value=val;
-    }else{
-      inp=document.createElement('input');
-      inp.type='text';
-      inp.placeholder=f.placeholder||f.default||'';
-      inp.value=val;
-    }
-    inp.dataset.name=f.name;
-    if(f.help){ const h=document.createElement('div'); h.style.cssText='font-size:12px;color:var(--muted);margin:-6px 0 10px'; h.textContent=f.help; box.appendChild(inp); box.appendChild(h); }
-    else box.appendChild(inp);
-  });
-}
-document.getElementById('fAddonSel').onchange=syncAddonActions;
-document.getElementById('fAddonAct').onchange=()=>syncAddonArgs();
-function openEdit(b, prefill){
-  editing=b; selIcon=b?b.icon:'💡'; selIconImage=b?(b.icon_image||''):'';
-  pendingInsertAt=(prefill&&typeof prefill.insertAt==='number')?prefill.insertAt:null;
-  document.getElementById('dlgTitle').textContent=b?'Edit button':'New button';
-  document.getElementById('fLabel').value=b?b.label:'';
-  const pv=document.getElementById('fIconPreview');
-  if(selIconImage){ pv.src=selIconImage; pv.style.display='block'; } else pv.style.display='none';
-  document.getElementById('fIconFile').value='';
-  document.getElementById('fIcons').innerHTML=ICONS.map(i=>`<span class="${i===selIcon?'sel':''}" data-i="${i}">${i}</span>`).join('');
-  document.querySelectorAll('#fIcons span').forEach(s=>s.onclick=()=>{selIcon=s.dataset.i; document.querySelectorAll('#fIcons span').forEach(x=>x.classList.toggle('sel',x===s));});
-  const a=b?b.action:{type:'addon'};
-  document.getElementById('delBtn').style.display=b?'':'none';
-  document.getElementById('dlg').showModal();
-  getAddons().then(addons=>{
-    const sel=document.getElementById('fAddonSel');
-    sel.innerHTML=addons.map(x=>`<option value="${x.id}">${x.name||x.id}</option>`).join('')||'<option value="">(no add-ons installed)</option>';
-    if(a.addon) sel.value=a.addon;
-    else if(prefill&&prefill.addon) sel.value=prefill.addon;
-    syncAddonActions();
-    if(a.action) document.getElementById('fAddonAct').value=a.action;
-    else if(prefill&&prefill.action) document.getElementById('fAddonAct').value=prefill.action;
-    syncAddonArgs(a.params||{});
-    if(!b&&prefill&&prefill.label) document.getElementById('fLabel').value=prefill.label;
-  });
-}
-document.getElementById('cancelBtn').onclick=()=>document.getElementById('dlg').close();
-document.getElementById('delBtn').onclick=async()=>{ cur.buttons=cur.buttons.filter(x=>x!==editing); await save(); document.getElementById('dlg').close(); render(); };
-document.getElementById('saveBtn').onclick=async()=>{
-  const action={type:'addon'};
-  action.addon=document.getElementById('fAddonSel').value;
-  action.action=document.getElementById('fAddonAct').value;
-  action.params={};
-  document.querySelectorAll('#fAddonArgs input, #fAddonArgs select').forEach(i=>{ if(i.value!=='') action.params[i.dataset.name]=i.value; });
-  const btn=editing||{id:'b'+Date.now()};
-  btn.label=document.getElementById('fLabel').value||'Button'; btn.icon=selIcon; btn.action=action;
-  if(selIconImage) btn.icon_image=selIconImage; else delete btn.icon_image;
-  if(!editing){
-    if(typeof pendingInsertAt==='number') cur.buttons.splice(pendingInsertAt,0,btn);
-    else cur.buttons.push(btn);
-  }
-  pendingInsertAt=null;
-  await save(); document.getElementById('dlg').close(); render();
-};
-// Image uploads — one endpoint for button icons and the background.
-// The server only keeps files whose bytes really are an image, under
-// a fresh UUID name, and returns the URL to store on the button/config.
-async function uploadFile(file, kind){
-  const fd=new FormData(); fd.append('file', file); fd.append('kind', kind);
-  const r=await fetch('/api/upload',{method:'POST',body:fd});
-  const j=await r.json();
-  if(!j.ok) throw new Error(j.error||'Upload failed');
-  return j.url;
-}
-document.getElementById('fIconFile').onchange=async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  try{
-    selIconImage=await uploadFile(f,'icon');
-    const pv=document.getElementById('fIconPreview'); pv.src=selIconImage; pv.style.display='block';
-  }catch(err){ toast(err.message); }
-};
-document.getElementById('fIconRemove').onclick=()=>{ selIconImage=''; document.getElementById('fIconPreview').style.display='none'; document.getElementById('fIconFile').value=''; };
-// Settings — grid size and background image, saved into the config.
-function showSettings(){
-  settingsOpen=true; addonsOpen=false;
-  document.getElementById('grid').hidden=true;
-  document.getElementById('navhint').hidden=true;
-  document.getElementById('left').style.display='none';
-  document.getElementById('right').style.display='none';
-  document.getElementById('addonsView').hidden=true;
-  const v=document.getElementById('settingsView'); v.hidden=false;
-  document.getElementById('setCols').value=String(cfg.columns||4);
-  bgImage=cfg.background_image||'';
-  const pv=document.getElementById('bgPreview');
-  if(bgImage){ pv.src=bgImage; pv.style.display='block'; } else pv.style.display='none';
-  document.getElementById('bgFile').value='';
-}
-document.getElementById('settingsBtn').onclick=showSettings;
-document.getElementById('settingsBackBtn').onclick=showGrid;
-document.getElementById('settingsSaveBtn').onclick=async()=>{
-  cfg.columns=parseInt(document.getElementById('setCols').value,10)||4;
-  cfg.background_image=bgImage||'';
-  await save(); applyBackground(); toast('Settings saved'); showGrid();
-};
-document.getElementById('bgFile').onchange=async e=>{
-  const f=e.target.files[0]; if(!f) return;
-  try{
-    bgImage=await uploadFile(f,'background');
-    const pv=document.getElementById('bgPreview'); pv.src=bgImage; pv.style.display='block';
-    applyBackground(); toast('Background uploaded — save to keep it');
-  }catch(err){ toast(err.message); }
-};
-document.getElementById('bgRemove').onclick=()=>{ bgImage=''; document.getElementById('bgPreview').style.display='none'; document.getElementById('bgFile').value=''; applyBackground(); };
-// Left drawer — the add palette. Drag an item onto the grid, or tap it,
-// to add a button for that add-on action. Pointer events (not HTML5
-// drag-and-drop) so it works with a finger on a tablet as well as a mouse.
-let dragState=null;
-function openDrawer(){ drawerOpen=true; document.getElementById('drawer').classList.add('open'); document.getElementById('drawerBackdrop').classList.add('show'); buildPalette(); }
-function closeDrawer(){ drawerOpen=false; document.getElementById('drawer').classList.remove('open'); document.getElementById('drawerBackdrop').classList.remove('show'); }
-document.getElementById('drawerBtn').onclick=()=> drawerOpen?closeDrawer():openDrawer();
-document.getElementById('drawerClose').onclick=closeDrawer;
-document.getElementById('drawerBackdrop').onclick=closeDrawer;
-async function buildPalette(){
-  const list=document.getElementById('palList');
-  const addons=await getAddons();
-  list.innerHTML='';
-  if(!addons.length){ list.innerHTML='<p style="color:var(--muted)">No add-ons installed.</p>'; return; }
-  const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-  addons.forEach(a=>{
-    const g=document.createElement('div'); g.className='pal-group';
-    g.innerHTML=`<h4>${esc(a.name||a.id)}</h4>`;
-    (a.actions||[]).forEach(act=>{
-      const it=document.createElement('div'); it.className='pal-item';
-      it.dataset.addon=a.id; it.dataset.action=act.id; it.dataset.label=act.label||act.id;
-      it.innerHTML=`<span class="dot">🧩</span><span><b>${esc(act.label||act.id)}</b><small>${esc(a.name||a.id)}</small></span>`;
-      it.addEventListener('pointerdown', palPointerDown);
-      g.appendChild(it);
-    });
-    list.appendChild(g);
-  });
-}
-function palPointerDown(e){
-  if(e.button!=null && e.button!==0) return;
-  const it=e.currentTarget;
-  dragState={addon:it.dataset.addon, action:it.dataset.action, label:it.dataset.label,
-             x0:e.clientX, y0:e.clientY, dragging:false, ghost:null, insertAt:null};
-  const move=ev=>{
-    if(!dragState) return;
-    const dx=ev.clientX-dragState.x0, dy=ev.clientY-dragState.y0;
-    if(!dragState.dragging && Math.hypot(dx,dy)<10) return;
-    if(!dragState.dragging){
-      dragState.dragging=true;
-      const g=it.cloneNode(true); g.id='dragGhost'; g.style.width=it.offsetWidth+'px';
-      document.body.appendChild(g); dragState.ghost=g;
-      document.getElementById('grid').classList.add('drop-hint');
-    }
-    dragState.ghost.style.left=ev.clientX+'px'; dragState.ghost.style.top=ev.clientY+'px';
-    const el=document.elementFromPoint(ev.clientX,ev.clientY);
-    document.querySelectorAll('.btn.drop-before').forEach(x=>x.classList.remove('drop-before'));
-    dragState.insertAt=null;
-    const btnEl=el&&el.closest?el.closest('#grid .btn[data-bid]'):null;
-    if(btnEl){
-      btnEl.classList.add('drop-before');
-      dragState.insertAt=(cur?cur.buttons:[]).findIndex(b=>b.id===btnEl.dataset.bid);
-    }else if(el&&el.closest&&el.closest('#grid')){
-      dragState.insertAt=(cur?cur.buttons:[]).length;
-    }
-  };
-  const up=ev=>{
-    document.removeEventListener('pointermove',move);
-    document.removeEventListener('pointerup',up);
-    document.removeEventListener('pointercancel',up);
-    if(!dragState) return;
-    const d=dragState; dragState=null;
-    if(d.ghost) d.ghost.remove();
-    document.getElementById('grid').classList.remove('drop-hint');
-    document.querySelectorAll('.btn.drop-before').forEach(x=>x.classList.remove('drop-before'));
-    const el=ev.clientX!=null?document.elementFromPoint(ev.clientX,ev.clientY):null;
-    if(d.dragging && !(el&&el.closest&&el.closest('#grid'))) return; // dropped outside the grid: cancel
-    if(!cur){ toast('No menu to add to'); return; }
-    closeDrawer();
-    openEdit(null,{addon:d.addon,action:d.action,label:d.label,insertAt:d.dragging?d.insertAt:null});
-  };
-  document.addEventListener('pointermove',move);
-  document.addEventListener('pointerup',up);
-  document.addEventListener('pointercancel',up);
-}
-function showAddons(){
-  addonsOpen=true; settingsOpen=false; closeDrawer();
-  document.getElementById('settingsView').hidden=true;
-  document.getElementById('grid').hidden=true;
-  document.getElementById('navhint').hidden=true;
-  document.getElementById('left').style.display='none';
-  document.getElementById('right').style.display='none';
-  const v=document.getElementById('addonsView');
-  v.hidden=false;
-  ['anim-right','anim-left','anim-up','anim-down'].forEach(c=>v.classList.remove(c)); void v.offsetWidth; v.classList.add('anim-right');
-  openAddons();
-}
-function showGrid(){
-  addonsOpen=false; settingsOpen=false; closeDrawer();
-  document.getElementById('addonsView').hidden=true;
-  document.getElementById('settingsView').hidden=true;
-  document.getElementById('grid').hidden=false;
-  document.getElementById('navhint').hidden=false;
-  bgImage=cfg.background_image||''; applyBackground(); // drop an unsaved background preview
-  render('left'); // menu slides back in from the left, where the view was
-}
-async function openAddons(){
-  document.getElementById('addonsHome').hidden=false;
-  document.getElementById('settingsPanel').hidden=true;
-  const list=document.getElementById('addonsListView');
-  list.innerHTML='Loading…';
-  document.getElementById('installMsg').textContent='';
-  const addons=await (await fetch('/api/addons')).json();
-  addonsCache=addons;
-  if(!addons.length){ list.innerHTML='<p style="color:var(--muted)">No add-ons installed.</p>'; return; }
-  list.innerHTML='';
-  addons.forEach(a=>{
-    const d=document.createElement('div');
-    d.className='addoncard';
-    const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;');
-    d.innerHTML=`<b>${esc(a.name||a.id)}</b> <span style="color:var(--muted);font-size:13px">${esc(a.version||'')}${a.error?' — ⚠️ '+esc(a.error):''}</span><div style="color:var(--muted);font-size:13px;margin:4px 0 10px">${esc(a.description||'')}</div>`;
-    const row=document.createElement('div'); row.className='row'; row.style.justifyContent='flex-start';
-    if(a.has_settings){ const s=document.createElement('button'); s.textContent='Settings'; s.onclick=()=>openSettings(a.id, a.name||a.id); row.appendChild(s); }
-    if(a.source&&a.source.github){ const u=document.createElement('button'); u.textContent='Update'; u.onclick=async()=>{ u.disabled=true; const r=await (await fetch('/api/addons/reinstall',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id})})).json(); toast(r.ok?'Updated '+a.id:(r.error||'Update failed')); if(r.ok) openAddons(); else u.disabled=false; }; row.appendChild(u); }
-    const rm=document.createElement('button'); rm.textContent='Remove'; rm.className='danger'; rm.onclick=async()=>{ if(!confirm('Remove '+a.id+'?')) return; const r=await (await fetch('/api/addons/remove',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:a.id})})).json(); toast(r.ok?'Removed '+a.id:(r.error||'Remove failed')); if(r.ok){ openAddons(); updateHaChip(); } }; row.appendChild(rm);
-    d.appendChild(row); list.appendChild(d);
-  });
-}
-document.getElementById('addonsBtn').onclick=showAddons;
-document.getElementById('addonsBack').onclick=showGrid;
-document.getElementById('installBtn').onclick=async()=>{
-  const url=document.getElementById('installUrl').value.trim();
-  const msg=document.getElementById('installMsg');
-  if(!url){ msg.textContent='Paste a GitHub repo URL first.'; return; }
-  msg.textContent='Installing…';
-  const r=await (await fetch('/api/addons/install',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})})).json();
-  if(r.ok){ msg.textContent='Installed '+(r.addon.name||r.addon.id)+(r.updated?' (updated)':'')+'.'; document.getElementById('installUrl').value=''; openAddons(); }
-  else msg.textContent='Install failed: '+(r.error||'unknown error');
-};
-let settingsAddon=null;
-async function openSettings(addonId, name){
-  settingsAddon=addonId;
-  document.getElementById('addonsHome').hidden=true;
-  document.getElementById('settingsPanel').hidden=false;
-  document.getElementById('settingsTitle').textContent=(name||addonId)+' settings';
-  const box=document.getElementById('settingsFields'); box.innerHTML='Loading…';
-  const s=await (await fetch('/api/addons/'+encodeURIComponent(addonId)+'/settings')).json();
-  box.innerHTML='';
-  (s.fields||[]).forEach(f=>{
-    const lab=document.createElement('label'); lab.textContent=f.label||f.name; box.appendChild(lab);
-    const inp=document.createElement('input');
-    inp.dataset.name=f.name; inp.type=f.type==='password'?'password':'text';
-    inp.placeholder=f.configured?'Saved — leave blank to keep it':(f.placeholder||'');
-    if(f.type!=='password') inp.value=f.value||'';
-    if(f.help){ const h=document.createElement('div'); h.style.cssText='font-size:12px;color:var(--muted);margin:-6px 0 10px'; h.textContent=f.help; box.appendChild(inp); box.appendChild(h); }
-    else box.appendChild(inp);
-  });
-  if(!(s.fields||[]).length) box.innerHTML='<p style="color:var(--muted)">This add-on has no settings.</p>';
-}
-document.getElementById('settingsBack').onclick=()=>openAddons();
-document.getElementById('settingsSave').onclick=async()=>{
-  const body={};
-  document.querySelectorAll('#settingsFields input').forEach(i=>{ body[i.dataset.name]=i.value; });
-  const r=await (await fetch('/api/addons/'+encodeURIComponent(settingsAddon)+'/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
-  toast(r.ok?'Settings saved':(r.error||'Save failed'));
-  updateHaChip();
-  if(r.ok) openAddons();
-};
-document.getElementById('haChip').onclick=()=>{ showAddons(); openSettings('homeassistant','Home Assistant'); };
-document.getElementById('editBtn').onclick=e=>{edit=!edit; e.target.classList.toggle('on',edit); e.target.textContent=edit?'✓ Done':'✏️ Edit'; render();};
-document.getElementById('left').onclick=()=>go('left');
-document.getElementById('right').onclick=()=>go('right');
-document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ if(drawerOpen){closeDrawer(); return;} if(addonsOpen||settingsOpen){showGrid(); return;} } if(e.key==='ArrowUp')go('up'); if(e.key==='ArrowDown')go('down'); if(e.key==='ArrowLeft')go('left'); if(e.key==='ArrowRight')go('right'); });
-let sx,sy;
-document.addEventListener('touchstart',e=>{sx=e.touches[0].clientX; sy=e.touches[0].clientY;},{passive:true});
-document.addEventListener('touchend',e=>{ if(sx==null||drawerOpen) return; const dx=e.changedTouches[0].clientX-sx, dy=e.changedTouches[0].clientY-sy;
-  if(Math.max(Math.abs(dx),Math.abs(dy))<60) return;
-  if(Math.abs(dx)>Math.abs(dy)) go(dx<0?'right':'left'); else go(dy<0?'down':'up'); sx=sy=null; },{passive:true});
-function tickClock(){const d=new Date();document.getElementById('clock').textContent=d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});document.getElementById('dateline').textContent=d.toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});}
-fetch('/health').then(r=>r.json()).then(h=>{if(h.version)document.getElementById('appversion').textContent='v'+h.version;}).catch(()=>{});
-if(navigator.getBattery) navigator.getBattery().then(b=>{const upd=()=>{document.getElementById('battery').textContent='🔋 '+Math.round(b.level*100)+'%'+(b.charging?' ⚡':'');};b.addEventListener('levelchange',upd);b.addEventListener('chargingchange',upd);upd();}).catch(()=>{});
-tickClock(); setInterval(tickClock,10000);
-load();
+const $=id=>document.getElementById(id);let config,activeTab=null,editing=false,addons=[],pendingWidget=null,dragId=null,widgetSettingsTarget=null;
+const uid=()=>Math.random().toString(36).slice(2,10);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",2400)}
+async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});const j=await r.json();if(!r.ok||j.ok===false)throw Error(j.error||r.statusText);return j}
+async function save(){await api("/api/config",{method:"POST",body:JSON.stringify(config)})}
+function tab(){return config.tabs.find(t=>t.id===activeTab)||config.tabs[0]}
+function renderTabs(){$("tabs").innerHTML=config.tabs.map(t=>'<button class="tab '+(t.id===activeTab?'active':'')+'" data-tab="'+esc(t.id)+'">'+esc(t.icon||"◦")+' '+esc(t.name)+'</button>').join("");$("tabs").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{activeTab=b.dataset.tab;render()})}
+function widgetUrl(w){const settings=encodeURIComponent(JSON.stringify(w.settings||{}));return "/addons/"+encodeURIComponent(w.addon)+"/widgets/"+encodeURIComponent(w.widget)+"?settings="+settings+"&instance="+encodeURIComponent(w.id)+"&tab="+encodeURIComponent(activeTab)}
+function setSizeOptions(sizes,selected){const allowed=(sizes&&sizes.length?sizes:["1x1"]);$("sizePreset").innerHTML=allowed.map(v=>`<option value="${esc(v)}">${esc(v.replace("x"," × "))}</option>`).join("");const value=(selected?.w||1)+"x"+(selected?.h||1);$("sizePreset").value=allowed.includes(value)?value:allowed[0]}
+function render(){const t=tab();if(!t)return;document.body.classList.toggle("editing",editing);$("edit").textContent=editing?"Done":"Edit";$("addWidget").hidden=!editing;$("tabTitle").textContent=t.name;$("subtitle").textContent=editing?"Drag widgets to move them. Use the controls to resize or remove.":"Your space, your controls.";renderTabs();const grid=$("grid");grid.innerHTML="";
+if(!t.widgets.length){grid.innerHTML='<div class="empty">No widgets yet. Press Edit, then ＋ Widget to add one.</div>';return}
+t.widgets.forEach(w=>{const el=document.createElement("article");el.className="widget w"+Math.min(4,Math.max(1,w.size?.w||1))+" h"+Math.min(3,Math.max(1,w.size?.h||1));el.dataset.id=w.id;el.draggable=editing;el.innerHTML='<div class="widget-tools"><button class="configure">Settings</button><button class="resize">Size</button><button class="remove">Remove</button></div><iframe loading="lazy" title="'+esc(w.title||w.widget)+'" src="'+esc(widgetUrl(w))+'" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>';grid.appendChild(el);
+el.querySelector(".configure").hidden=w.addon!=="command";el.querySelector(".configure").onclick=()=>{widgetSettingsTarget=w;$("commandSetting").value=w.settings?.command||"";$("widgetSettingsDialog").showModal()};
+el.querySelector(".remove").onclick=async()=>{t.widgets=t.widgets.filter(x=>x.id!==w.id);await save();render()};
+el.querySelector(".resize").onclick=()=>{pendingWidget=w;const definition=(addons.find(a=>a.id===w.addon)?.widgets||[]).find(x=>x.id===w.widget);w.sizes=w.sizes||definition?.sizes||["1x1"];$("sizeName").textContent=w.title||w.widget;setSizeOptions(w.sizes,w.size);$("sizeDialog").showModal();$("confirmAdd").textContent="Save size"};
+el.addEventListener("dragstart",e=>{dragId=w.id;e.dataTransfer.effectAllowed="move"});el.addEventListener("dragover",e=>{if(editing)e.preventDefault()});el.addEventListener("drop",async e=>{e.preventDefault();if(!editing||!dragId||dragId===w.id)return;const list=t.widgets,from=list.findIndex(x=>x.id===dragId),to=list.findIndex(x=>x.id===w.id);const [moved]=list.splice(from,1);list.splice(to,0,moved);dragId=null;await save();render()})})}
+async function loadOptions(){addons=await api("/api/addons");drawOptions()}
+function drawOptions(){const q=$("search").value.toLowerCase();$("options").innerHTML="";addons.forEach(a=>{const widgets=a.widgets||[];const matches=widgets.filter(w=>(a.name+" "+w.name+" "+w.description).toLowerCase().includes(q));if(!matches.length)return;const group=document.createElement("section");group.className="addon-group";group.innerHTML="<h3>"+esc(a.name||a.id)+"</h3>";matches.forEach(w=>{const row=document.createElement("div");row.className="widget-option";row.innerHTML='<div class="option-icon">'+esc(w.icon||"◈")+'</div><div class="option-info"><b>'+esc(w.name||w.id)+'</b><small>'+esc(w.description||"")+' · '+esc((w.sizes||["1x1"]).join(", "))+'</small></div><button class="primary">Add</button>';row.querySelector("button").onclick=()=>{const [dw,dh]=(w.default_size||"1x1").split("x").map(Number);pendingWidget={addon:a.id,widget:w.id,title:w.name||w.id,icon:w.icon||"",settings:{},sizes:w.sizes||["1x1"],size:{w:dw,h:dh}};$("sizeName").textContent=w.name||w.id;setSizeOptions(pendingWidget.sizes,{w:dw,h:dh});$("confirmAdd").textContent="Add widget";$("sizeDialog").showModal()};group.appendChild(row)});$("options").appendChild(group)})}
+function openSide(){$("scrim").classList.add("show");$("side").classList.add("open");$("search").value="";drawOptions()}
+function closeSide(){$("scrim").classList.remove("show");$("side").classList.remove("open")}
+$("addWidget").onclick=openSide;$("closeSide").onclick=closeSide;$("scrim").onclick=closeSide;$("search").oninput=drawOptions;
+$("installAddon").onclick=async()=>{const url=$("installUrl").value.trim();if(!url){toast("Enter a GitHub URL first");return}try{await api("/api/addons/install",{method:"POST",body:JSON.stringify({url})});toast("Addon installed. Restart StreamDeck Web to load its routes.");$("installUrl").value=""}catch(e){toast(e.message)}};
+$("edit").onclick=()=>{editing=!editing;render()};$("addTab").onclick=()=>{$("newTabName").value="";$("tabDialog").showModal()};
+$("saveWidgetSettings").onclick=async e=>{e.preventDefault();if(!widgetSettingsTarget)return;widgetSettingsTarget.settings={...(widgetSettingsTarget.settings||{}),command:$("commandSetting").value.trim()};await save();$("widgetSettingsDialog").close();render()};
+$("saveTab").onclick=async e=>{e.preventDefault();const name=$("newTabName").value.trim();if(!name)return;const t={id:uid(),name,icon:"◦",widgets:[]};config.tabs.push(t);activeTab=t.id;await save();$("tabDialog").close();render()};
+$("confirmAdd").onclick=async e=>{e.preventDefault();if(!pendingWidget)return;const w=pendingWidget;w.id=w.id||uid();const [width,height]=$("sizePreset").value.split("x").map(Number);w.size={w:width,h:height};tab().widgets.push(w);await save();$("sizeDialog").close();closeSide();pendingWidget=null;render()};
+window.addEventListener("message",async e=>{if(e.origin!==location.origin||!e.data||typeof e.data!=="object")return;const frame=[...document.querySelectorAll(".widget iframe")].find(f=>f.contentWindow===e.source);if(!frame)return;const host=frame.closest(".widget");const instance=host?.dataset.id;if(e.data.type==="update-settings"&&e.data.instance===instance&&e.data.settings&&typeof e.data.settings==="object"){const w=tab().widgets.find(x=>x.id===instance);if(w){w.settings={...(w.settings||{}),...e.data.settings};await save()}}if(e.data.type==="navigate"&&typeof e.data.tab==="string"&&config.tabs.some(t=>t.id===e.data.tab)){activeTab=e.data.tab;render()}});
+async function init(){try{config=await api("/api/config");if(!config.tabs?.length)config.tabs=[{id:"home",name:"Home",icon:"⌂",widgets:[]}];activeTab=config.tabs[0].id;await loadOptions();render()}catch(e){toast(e.message)}}
+init();
 </script></body></html>

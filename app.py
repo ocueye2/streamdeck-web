@@ -18,7 +18,7 @@ even "run a shell command", "go to a menu" and "open a URL" are addons
 import io, json, os, re, shutil, sys, tarfile, tempfile, importlib.util, uuid, html
 import urllib.request, urllib.error
 from pathlib import Path
-from flask import Flask, jsonify, request, render_template, send_from_directory
+from flask import Flask, Blueprint, jsonify, request, render_template, send_from_directory
 
 # --- paths: normal run vs frozen (PyInstaller / AppImage) ---
 # An AppImage is read-only when mounted, so writable data (config.json,
@@ -124,20 +124,51 @@ def migrate_action(a):
     return a
 
 def migrate_config(cfg):
-    cfg.setdefault("columns", 4)
-    cfg.setdefault("background_image", "")
-    for m in cfg.get("menus", []):
-        for b in m.get("buttons", []):
-            if "action" in b:
-                b["action"] = migrate_action(b["action"])
-    return cfg
+    """Convert the old menu/button layout to the iframe widget layout."""
+    if not isinstance(cfg, dict):
+        cfg = {}
+    if cfg.get("version") == 2 and isinstance(cfg.get("tabs"), list):
+        cfg.setdefault("theme", "dark")
+        return cfg
+    tabs = []
+    for menu in cfg.get("menus", []):
+        tab = {"id": menu.get("id") or str(uuid.uuid4()),
+               "name": menu.get("title") or "Home", "icon": menu.get("icon") or "grid",
+               "widgets": []}
+        for button in menu.get("buttons", []):
+            action = migrate_action(button.get("action") or {})
+            if action.get("type") != "addon":
+                continue
+            addon = action.get("addon")
+            if addon == "command":
+                wid = "command"
+                settings = {"command": (action.get("params") or {}).get("command", "")}
+            elif addon == "navigate":
+                wid = "move_to_tab"
+                settings = {}
+            else:
+                continue
+            tab["widgets"].append({
+                "id": button.get("id") or str(uuid.uuid4()),
+                "addon": addon, "widget": wid,
+                "title": button.get("label") or wid.replace("_", " ").title(),
+                "icon": button.get("icon") or "",
+                "size": {"w": 1, "h": 1}, "settings": settings
+            })
+        tabs.append(tab)
+    if not tabs:
+        tabs = [{"id": "home", "name": "Home", "icon": "house", "widgets": []}]
+    return {"version": 2, "theme": "dark", "tabs": tabs,
+            "legacy": {"columns": cfg.get("columns", 4),
+                       "background_image": cfg.get("background_image", "")}}
 
 def load_config():
     if CONFIG_FILE.exists():
         return migrate_config(json.loads(CONFIG_FILE.read_text()))
     if DEFAULT_CONFIG.exists() and DEFAULT_CONFIG != CONFIG_FILE:
         return migrate_config(json.loads(DEFAULT_CONFIG.read_text()))
-    return {"columns": 4, "background_image": "", "menus": []}
+    return {"version": 2, "theme": "dark",
+            "tabs": [{"id": "home", "name": "Home", "icon": "house", "widgets": []}]}
 
 def save_config(cfg):
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -246,7 +277,7 @@ def _load_addon_module(addon_id):
         raise ValueError(f"addon {addon_id} has no main.py")
     name = _ADDON_MODULE_PREFIX + addon_id.replace("-", "_")
     sys.modules.pop(name, None)
-    spec = importlib.util.spec_from_file_location(name, main)
+    spec = importlib.util.spec_from_file_location(name, main, submodule_search_locations=[str(d)])
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -627,11 +658,26 @@ def get_config():
 @app.route("/api/config", methods=["POST"])
 def set_config():
     cfg = request.get_json(force=True)
-    if not isinstance(cfg, dict) or "menus" not in cfg:
-        return jsonify({"ok": False, "error": "config must have 'menus'"}), 400
-    # Store actions in their canonical form (legacy ha_* actions become
-    # addon calls) so the config on disk always matches what presses run.
-    save_config(migrate_config(cfg))
+    if not isinstance(cfg, dict) or not isinstance(cfg.get("tabs"), list):
+        return jsonify({"ok": False, "error": "config must contain a tabs list"}), 400
+    for tab in cfg["tabs"]:
+        if not isinstance(tab, dict) or not isinstance(tab.get("widgets", []), list):
+            return jsonify({"ok": False, "error": "each tab must contain a widgets list"}), 400
+        for widget in tab.get("widgets", []):
+            if not isinstance(widget, dict) or not ADDON_ID_RE.match(str(widget.get("addon", ""))):
+                return jsonify({"ok": False, "error": "invalid widget addon"}), 400
+            if not ADDON_ID_RE.match(str(widget.get("widget", ""))):
+                return jsonify({"ok": False, "error": "invalid widget id"}), 400
+            size = widget.get("size") or {}
+            try:
+                width, height = int(size.get("w", 1)), int(size.get("h", 1))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "invalid widget size"}), 400
+            if width not in range(1, 5) or height not in range(1, 4):
+                return jsonify({"ok": False, "error": "invalid widget size"}), 400
+    cfg["version"] = 2
+    cfg.setdefault("theme", "dark")
+    save_config(cfg)
     return jsonify({"ok": True})
 
 @app.route("/api/press", methods=["POST"])
@@ -662,7 +708,59 @@ def press():
 
 @app.route("/api/addons")
 def get_addons():
-    return jsonify(load_addons())
+    return jsonify([{k: v for k, v in addon.items() if not k.startswith("_")}
+                    for addon in load_addons()])
+
+def _addon_widget_page(addon_id, widget_id):
+    addon = next((a for a in load_addons() if a.get("id") == addon_id), None)
+    if not addon:
+        return jsonify({"ok": False, "error": "addon not found"}), 404
+    widget = next((w for w in addon.get("widgets", [])
+                   if isinstance(w, dict) and w.get("id") == widget_id), None)
+    if not widget:
+        return jsonify({"ok": False, "error": "widget not found"}), 404
+    page = widget.get("page") or "widget.html"
+    root = ADDONS_DIR / addon_id
+    target = (root / page).resolve()
+    if root.resolve() not in target.parents or not target.is_file():
+        return render_template("addon_widget.html", addon=addon, widget=widget,
+                               tabs=load_config().get("tabs", []))
+    return send_from_directory(str(root), page)
+
+def register_addon_blueprints():
+    """Mount one Flask Blueprint at /addons/<id> for every installed addon."""
+    if app.config.get("ADDON_BLUEPRINTS_REGISTERED"):
+        return
+    for addon in load_addons():
+        addon_id = addon.get("id", "")
+        if not ADDON_ID_RE.match(addon_id):
+            continue
+        try:
+            module = _load_addon_module(addon_id)
+            blueprint = getattr(module, "bp", None)
+            if blueprint is None:
+                blueprint = Blueprint("addon_" + addon_id, __name__)
+                def addon_info(a=addon):
+                    return jsonify({k: v for k, v in a.items() if not k.startswith("_")})
+                def addon_widgets(a=addon):
+                    return jsonify(a.get("widgets", []))
+                def widget_page(widget_id, aid=addon_id):
+                    return _addon_widget_page(aid, widget_id)
+                def addon_action(action_id, aid=addon_id):
+                    body = request.get_json(silent=True) or {}
+                    result = run_addon(aid, action_id, body.get("params", body))
+                    return jsonify(result), (200 if result.get("ok") else 400)
+                def addon_static(filename, aid=addon_id):
+                    return send_from_directory(str(ADDONS_DIR / aid / "static"), filename)
+                blueprint.add_url_rule("/", "info", addon_info, methods=["GET"])
+                blueprint.add_url_rule("/widgets", "widgets", addon_widgets, methods=["GET"])
+                blueprint.add_url_rule("/widgets/<widget_id>", "widget", widget_page, methods=["GET"])
+                blueprint.add_url_rule("/actions/<action_id>", "action", addon_action, methods=["POST"])
+                blueprint.add_url_rule("/static/<path:filename>", "static", addon_static, methods=["GET"])
+            app.register_blueprint(blueprint, url_prefix="/addons/" + addon_id)
+        except Exception:
+            app.logger.exception("Could not register addon %s", addon_id)
+    app.config["ADDON_BLUEPRINTS_REGISTERED"] = True
 
 @app.route("/api/icons")
 def get_icons():
@@ -823,6 +921,8 @@ def _gui_available():
         return manager.display_available()
     except Exception:
         return False
+
+register_addon_blueprints()
 
 if __name__ == "__main__":
     import argparse

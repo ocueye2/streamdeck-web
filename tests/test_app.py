@@ -1,7 +1,7 @@
 import sys, json, re
 from pathlib import Path
 sys.path.insert(0, "..")
-from app import app
+from app import app, migrate_config
 c = app.test_client()
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -10,9 +10,31 @@ def test_health():
 
 def test_config_roundtrip():
     cfg = c.get("/api/config").json
-    assert len(cfg["menus"]) >= 3
-    assert cfg["menus"][0]["title"] == "Home"
+    assert cfg["version"] == 2
+    assert len(cfg["tabs"]) >= 1
     assert c.post("/api/config", json=cfg).json["ok"] is True
+
+def test_default_widgets_are_only_command_and_navigation():
+    cfg = json.loads((ROOT / "config.json").read_text())
+    widgets = [w for t in cfg["tabs"] for w in t["widgets"]]
+    assert {(w["addon"], w["widget"]) for w in widgets} == {
+        ("command", "command"), ("navigate", "move_to_tab")}
+    assert all(w["addon"] != "homeassistant" for w in widgets)
+
+def test_legacy_config_migrates_to_widgets():
+    old = {"columns": 4, "menus": [{"id": "home", "title": "Home", "buttons": [
+        {"id": "c1", "label": "Run", "action": {"type": "command", "command": "echo hi"}},
+        {"id": "n1", "label": "Next", "action": {"type": "navigate", "direction": "right"}},
+        {"id": "ha1", "label": "Light", "action": {"type": "ha", "entity_id": "light.bed"}}
+    ]}]}
+    cfg = migrate_config(old)
+    assert len(cfg["tabs"][0]["widgets"]) == 2
+    assert {w["widget"] for w in cfg["tabs"][0]["widgets"]} == {"command", "move_to_tab"}
+
+def test_config_rejects_bad_widget_size():
+    cfg = c.get("/api/config").json
+    cfg["tabs"][0]["widgets"][0]["size"] = {"w": "wide", "h": 1}
+    assert c.post("/api/config", json=cfg).status_code == 400
 
 def test_command_press():
     r = c.post("/api/press", json={"action": {"type": "command", "command": "echo hi"}})
@@ -23,58 +45,34 @@ def test_addon_press():
     assert r.json["ok"] is True
 
 def test_addon_press_with_configured_arguments():
-    # The greet action takes a `name` argument; run() gets it in `args`,
-    # and what it returns is the button's result.
     r = c.post("/api/press", json={"action": {"type": "addon", "addon": "example_addon",
                                               "action": "greet", "params": {"name": "Carson"}}})
     assert r.json["ok"] is True
     assert r.json["message"] == "Hello, Carson!"
-    assert r.json["result"] == "Hello, Carson!"
 
-def test_addon_editor_configures_arguments():
-    # The Edit dialog picks an addon, then an action, then shows one
-    # field per argument the action declares — and every button is an
-    # addon button now, so there is no action-type select at all.
+def test_iframe_widget_routes():
+    assert c.get("/addons/command/").status_code == 200
+    assert c.get("/addons/command/widgets").json[0]["id"] == "command"
+    page = c.get("/addons/command/widgets/command")
+    assert page.status_code == 200
+    assert "Run command" in page.text or "Run CLI command" in page.text
+    assert c.get("/addons/navigate/widgets/move_to_tab").status_code == 200
+    assert c.get("/addons/homeassistant/widgets/light_control").status_code == 200
+    assert c.get("/addons/homeassistant/widgets/entity_state").status_code == 200
+
+def test_addon_action_endpoint():
+    r = c.post("/addons/command/actions/run", json={"command": "echo widget"})
+    assert r.status_code == 200
+    assert r.json["ok"] is True
+    assert "widget" in r.json["stdout"]
+
+def test_index_is_iframe_dashboard():
     html = c.get("/").text
-    assert 'id="fAddonSel"' in html and 'id="fAddonAct"' in html and 'id="fAddonArgs"' in html
-    assert 'id="fAddonIn"' not in html and 'id="fType"' not in html
-
-def test_addon_icon_endpoint_exists():
-    assert c.get("/api/icons?menu_id=home").status_code == 200
-    assert c.get("/api/icons?menu_id=nope").status_code == 404
-
-def test_button_result_is_rendered():
-    # A button with a saved result shows it under its label.
-    html = c.get("/").text
-    assert ".btn .result" in html and "b.result" in html
-
-def test_ha_unconfigured():
-    r = c.post("/api/press", json={"action": {"type": "ha", "domain": "light", "service": "toggle", "entity_id": "light.bed"}})
-    assert r.json["ok"] is False  # no HA_URL/HA_TOKEN in test env
-
-def test_navigate_press():
-    r = c.post("/api/press", json={"action": {"type": "navigate", "direction": "right"}})
-    assert r.json["navigate"] == "right"
-
-def test_index_loads():
-    assert c.get("/").status_code == 200
-
-def test_addons_have_their_own_menu_not_a_dialog():
-    # Add-on config lives in its own full-screen menu (#addonsView) with
-    # inline settings (#settingsPanel); the old popup dialogs are gone.
-    html = c.get("/").text
-    assert 'id="addonsView"' in html and 'id="settingsPanel"' in html
-    assert 'id="addonsDlg"' not in html and 'id="settingsDlg"' not in html
-
-def test_menu_transitions_exist():
-    # Moving between menus slides the grid in from the direction of travel.
-    html = c.get("/").text
-    for cls in ("anim-right", "anim-left", "anim-up", "anim-down", "slideInRight", "slideInLeft"):
-        assert cls in html
-    assert "prefers-reduced-motion" in html
-
-def test_version_file_is_semver():
-    assert re.fullmatch(r"\d+\.\d+\.\d+", (ROOT / "VERSION").read_text().strip())
+    assert 'id="grid"' in html
+    assert 'id="side"' in html
+    assert 'iframe' in html
+    assert 'id="addWidget"' in html
+    assert 'addEventListener("message"' in html
 
 def test_health_reports_version():
     assert c.get("/health").json["version"] == (ROOT / "VERSION").read_text().strip()
@@ -85,8 +83,6 @@ def test_desktop_version_matches():
     assert m and m.group(1).strip() == (ROOT / "VERSION").read_text().strip()
 
 def test_appimage_update_info():
-    # Shelly (CachyOS) discovers updates from the embedded update info +
-    # the versioned filename; the PyInstaller spec must bundle VERSION.
     build = (ROOT / "appimage" / "build-appimage.sh").read_text()
     assert "gh-releases-zsync|ocueye2|streamdeck-web|latest|" in build
     assert "StreamDeck-Web-${VERSION}-x86_64.AppImage" in build

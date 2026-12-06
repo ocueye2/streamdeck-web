@@ -1,220 +1,39 @@
 {
-  "background_image": "",
-  "columns": 4,
-  "menus": [
+  "version": 2,
+  "theme": "dark",
+  "tabs": [
     {
-      "buttons": [
-        {
-          "action": {
-            "action": "service",
-            "addon": "homeassistant",
-            "params": {
-              "domain": "light",
-              "entity_id": "light.bed",
-              "service": "toggle"
-            },
-            "type": "addon"
-          },
-          "icon": "\ud83d\udca1",
-          "id": "b1",
-          "label": "Bed Light"
-        },
-        {
-          "action": {
-            "action": "scene",
-            "addon": "homeassistant",
-            "params": {
-              "entity_id": "scene.movie_night"
-            },
-            "type": "addon"
-          },
-          "icon": "\ud83c\udfac",
-          "id": "b2",
-          "label": "Movie Night"
-        },
-        {
-          "action": {
-            "action": "script",
-            "addon": "homeassistant",
-            "params": {
-              "entity_id": "script.good_night"
-            },
-            "type": "addon"
-          },
-          "icon": "\ud83c\udf19",
-          "id": "b3",
-          "label": "Good Night"
-        },
-        {
-          "action": {
-            "action": "go",
-            "addon": "navigate",
-            "params": {
-              "direction": "right"
-            },
-            "type": "addon"
-          },
-          "icon": "\u27a1\ufe0f",
-          "id": "b4",
-          "label": "Lights \u2192"
-        },
-        {
-          "action": {
-            "action": "run",
-            "addon": "command",
-            "params": {
-              "command": "loginctl lock-session"
-            },
-            "type": "addon"
-          },
-          "icon": "\ud83d\udd12",
-          "id": "b5",
-          "label": "Lock PC"
-        },
-        {
-          "action": {
-            "action": "run",
-            "addon": "command",
-            "params": {
-              "command": "pactl set-sink-volume @DEFAULT_SINK@ +5%"
-            },
-            "type": "addon"
-          },
-          "icon": "\ud83d\udd0a",
-          "id": "b6",
-          "label": "Volume Up"
-        },
-        {
-          "action": {
-            "action": "hello",
-            "addon": "example_addon",
-            "params": {},
-            "type": "addon"
-          },
-          "icon": "\ud83d\udc4b",
-          "id": "b7",
-          "label": "Hello",
-          "result": "Hello from the example addon!"
-        },
-        {
-          "action": {
-            "action": "go",
-            "addon": "navigate",
-            "params": {
-              "direction": "down"
-            },
-            "type": "addon"
-          },
-          "icon": "\u2b07\ufe0f",
-          "id": "b8",
-          "label": "Media \u2193"
-        }
-      ],
       "id": "home",
-      "title": "Home",
-      "x": 0,
-      "y": 0
-    },
-    {
-      "buttons": [
+      "name": "Home",
+      "icon": "⌂",
+      "widgets": [
         {
-          "action": {
-            "action": "service",
-            "addon": "homeassistant",
-            "params": {
-              "data": {
-                "color_name": "blue"
-              },
-              "domain": "light",
-              "entity_id": "light.bed",
-              "service": "turn_on"
-            },
-            "type": "addon"
+          "id": "command-default",
+          "addon": "command",
+          "widget": "command",
+          "title": "Run CLI command",
+          "icon": "⌘",
+          "size": {
+            "w": 2,
+            "h": 1
           },
-          "icon": "\ud83d\udd35",
-          "id": "l1",
-          "label": "Bed Blue"
+          "settings": {
+            "command": ""
+          }
         },
         {
-          "action": {
-            "action": "service",
-            "addon": "homeassistant",
-            "params": {
-              "domain": "light",
-              "entity_id": "light.bed",
-              "service": "turn_off"
-            },
-            "type": "addon"
+          "id": "navigate-default",
+          "addon": "navigate",
+          "widget": "move_to_tab",
+          "title": "Move to tab",
+          "icon": "↗",
+          "size": {
+            "w": 1,
+            "h": 1
           },
-          "icon": "\u26ab",
-          "id": "l2",
-          "label": "Bed Off"
-        },
-        {
-          "action": {
-            "action": "go",
-            "addon": "navigate",
-            "params": {
-              "direction": "left"
-            },
-            "type": "addon"
-          },
-          "icon": "\u2b05\ufe0f",
-          "id": "l3",
-          "label": "\u2190 Home"
+          "settings": {}
         }
-      ],
-      "id": "lights",
-      "title": "Lights",
-      "x": 1,
-      "y": 0
-    },
-    {
-      "buttons": [
-        {
-          "action": {
-            "action": "run",
-            "addon": "command",
-            "params": {
-              "command": "playerctl play-pause"
-            },
-            "type": "addon"
-          },
-          "icon": "\u23ef\ufe0f",
-          "id": "m1",
-          "label": "Play / Pause"
-        },
-        {
-          "action": {
-            "action": "run",
-            "addon": "command",
-            "params": {
-              "command": "playerctl next"
-            },
-            "type": "addon"
-          },
-          "icon": "\u23ed\ufe0f",
-          "id": "m2",
-          "label": "Next"
-        },
-        {
-          "action": {
-            "action": "go",
-            "addon": "navigate",
-            "params": {
-              "direction": "up"
-            },
-            "type": "addon"
-          },
-          "icon": "\u2b06\ufe0f",
-          "id": "m3",
-          "label": "\u2191 Home"
-        }
-      ],
-      "id": "media",
-      "title": "Media",
-      "x": 0,
-      "y": 1
+      ]
     }
   ]
 }
