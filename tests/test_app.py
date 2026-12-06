@@ -57,6 +57,8 @@ def test_iframe_widget_routes():
     assert page.status_code == 200
     assert "Run command" in page.text or "Run CLI command" in page.text
     assert c.get("/addons/navigate/widgets/move_to_tab").status_code == 200
+    assert c.get("/addons/homeassistant/widgets/light_control").status_code == 200
+    assert c.get("/addons/homeassistant/widgets/entity_state").status_code == 200
 
 def test_addon_action_endpoint():
     r = c.post("/addons/command/actions/run", json={"command": "echo widget"})
