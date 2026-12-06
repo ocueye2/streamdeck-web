@@ -30,9 +30,19 @@ jobs:
           pip install -r requirements.txt pytest
           python -m pytest tests/ -q
 
-      - name: Read version
+      - name: Read and verify version
         id: version
-        run: echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          VERSION="$(tr -d '[:space:]' < VERSION)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG_VERSION="${GITHUB_REF_NAME#v}"
+            if [[ "$TAG_VERSION" != "$VERSION" ]]; then
+              echo "::error::Release tag v$TAG_VERSION does not match VERSION file ($VERSION)."
+              exit 1
+            fi
+          fi
 
       - name: Build AppImage
         run: bash appimage/build-appimage.sh
@@ -48,6 +58,10 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: v${{ steps.version.outputs.version }}
+          generate_release_notes: true
+          make_latest: true
+          fail_on_unmatched_files: true
           files: |
-            StreamDeck-Web-*-x86_64.AppImage
-            StreamDeck-Web-*-x86_64.AppImage.zsync
+            StreamDeck-Web-${{ steps.version.outputs.version }}-x86_64.AppImage
+            StreamDeck-Web-${{ steps.version.outputs.version }}-x86_64.AppImage.zsync
