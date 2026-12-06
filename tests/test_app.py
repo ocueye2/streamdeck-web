@@ -66,13 +66,29 @@ def test_addon_action_endpoint():
     assert r.json["ok"] is True
     assert "widget" in r.json["stdout"]
 
+
+def test_addon_global_settings_api_and_scope_validation(tmp_path, monkeypatch):
+    import app as appmod
+    monkeypatch.setattr(appmod, "DATA_DIR", tmp_path)
+    r = c.get("/api/addons/homeassistant/settings")
+    assert r.status_code == 200
+    saved = c.post("/api/addons/homeassistant/settings",
+                   json={"settings": {"ha_url": "http://ha.local:8123",
+                                      "ha_token": "test-token"}})
+    assert saved.status_code == 200
+    assert saved.json["settings"]["ha_url"] == "http://ha.local:8123"
+    denied = c.post("/api/addons/command/settings",
+                    json={"settings": {"command": "echo unsafe"}})
+    assert denied.status_code == 400
+
 def test_index_is_iframe_dashboard():
     html = c.get("/").text
     assert 'id="grid"' in html
-    assert 'id="side"' in html
+    assert 'id="addonList"' in html
     assert 'iframe' in html
-    assert 'id="addWidget"' in html
-    assert 'addEventListener("message"' in html
+    assert 'id="settingsDialog"' in html
+    assert 'id="globalTab"' in html
+    assert 'id="localTab"' in html
 
 def test_health_reports_version():
     assert c.get("/health").json["version"] == (ROOT / "VERSION").read_text().strip()
