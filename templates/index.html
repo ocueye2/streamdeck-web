@@ -115,7 +115,7 @@ function renderSettingsFields(){
  });
 }
 async function openSettings(addonId,widget){
- const a=addon(addonId);if(!a)return;let global={};try{global=(await api("/api/addons/"+encodeURIComponent(addonId)+"/settings")).settings||{}}catch(e){toast(e.message);return}settingsTarget={addon:a,widget:widget,global:global,local:{...(widget?.settings||{})}};
+ const a=addon(addonId);if(!a)return;let global={};try{const response=await api("/api/addons/"+encodeURIComponent(addonId)+"/settings");(response.fields||[]).forEach(f=>{global[f.name]=f.type==="password"?"":(f.value??f.default??"")})}catch(e){toast(e.message);return}settingsTarget={addon:a,widget:widget,global:global,local:{...(widget?.settings||{})}};
  settingsScope=widget?"local":"global";$("settingsTitle").textContent=(a.name||a.id)+" settings";
  $("settingsDescription").textContent=widget?"Global settings apply to every widget. Local settings apply only to this widget.":"Configure settings shared by all widgets from this addon.";
  $("globalTab").hidden=!widget;$("localTab").hidden=!widget;$("globalTab").classList.toggle("active",settingsScope==="global");$("localTab").classList.toggle("active",settingsScope==="local");
@@ -133,7 +133,7 @@ function collectSettings(){
 $("globalTab").onclick=()=>{if(!settingsTarget?.widget)return;settingsScope="global";$("globalTab").classList.add("active");$("localTab").classList.remove("active");renderSettingsFields()};
 $("localTab").onclick=()=>{if(!settingsTarget?.widget)return;settingsScope="local";$("localTab").classList.add("active");$("globalTab").classList.remove("active");renderSettingsFields()};
 $("saveSettings").onclick=async()=>{
- try{const values=collectSettings();if(settingsScope==="global"){await api("/api/addons/"+encodeURIComponent(settingsTarget.addon.id)+"/settings",{method:"POST",body:JSON.stringify({settings:values})})}
+ try{const values=collectSettings();if(settingsScope==="global"){await api("/api/addons/"+encodeURIComponent(settingsTarget.addon.id)+"/settings",{method:"POST",body:JSON.stringify(values)})}
  else{settingsTarget.widget.settings=values;await save()}
  $("settingsDialog").close();render();toast("Settings saved");
  }catch(e){toast(e.message)}
