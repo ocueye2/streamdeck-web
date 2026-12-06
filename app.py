@@ -706,6 +706,49 @@ def press():
             save_config(cfg)
     return jsonify(result)
 
+@app.route("/api/addons/<addon_id>/settings", methods=["GET", "POST"])
+def addon_settings_api(addon_id):
+    if not ADDON_ID_RE.match(addon_id or ""):
+        return jsonify({"ok": False, "error": "invalid addon id"}), 400
+    addon = next((a for a in load_addons() if a.get("id") == addon_id), None)
+    if not addon:
+        return jsonify({"ok": False, "error": "addon not found"}), 404
+    current = _addon_settings(addon_id)
+    if request.method == "GET":
+        return jsonify({"settings": current})
+    body = request.get_json(silent=True) or {}
+    values = body.get("settings")
+    if not isinstance(values, dict):
+        return jsonify({"ok": False, "error": "settings must be an object"}), 400
+    fields = addon.get("settings") or []
+    allowed = {f.get("name"): f for f in fields if isinstance(f, dict) and f.get("name")}
+    clean = {}
+    for name, value in values.items():
+        if name not in allowed:
+            return jsonify({"ok": False, "error": f"unknown setting: {name}"}), 400
+        spec = allowed[name]
+        kind = spec.get("type", "text")
+        if kind == "number":
+            try:
+                value = float(value) if value not in ("", None) else spec.get("default", 0)
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": f"{name} must be a number"}), 400
+        elif kind == "checkbox":
+            value = bool(value)
+        elif kind == "json" and isinstance(value, str):
+            try:
+                value = json.loads(value) if value.strip() else {}
+            except ValueError:
+                return jsonify({"ok": False, "error": f"{name} must be valid JSON"}), 400
+        elif value is not None:
+            value = str(value)
+        clean[name] = value
+    meta = addon_meta(addon_id)
+    meta["settings"] = {**current, **clean}
+    save_addon_meta(addon_id, meta)
+    return jsonify({"ok": True, "settings": meta["settings"]})
+
+
 @app.route("/api/addons")
 def get_addons():
     return jsonify([{k: v for k, v in addon.items() if not k.startswith("_")}
