@@ -76,8 +76,8 @@ def test_upload_serve_404(isolated_uploads):
 
 def test_widget_editor_and_addon_side_menu_in_template():
     html = c.get("/").text
-    assert 'id="side"' in html and 'id="options"' in html
-    assert 'id="addWidget"' in html and 'id="installAddon"' in html
-    assert 'id="sizePreset"' in html
-    assert 'id="widgetSettingsDialog"' in html
-    assert 'id="settingsView"' not in html
+    assert 'id="addonList"' in html
+    assert 'id="add"' in html and 'id="delete"' in html
+    assert 'id="settingsDialog"' in html
+    assert 'id="globalTab"' in html and 'id="localTab"' in html
+    assert 'selectedAddon' in html
