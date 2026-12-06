@@ -1,71 +1,153 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#101114"><title>StreamDeck Web</title>
 <style>
-:root{color-scheme:dark;--bg:#101114;--panel:#1c1d22;--panel2:#25262d;--text:#f5f5f7;--muted:#989aa4;--accent:#0a84ff;--line:#34353d;--shadow:0 14px 38px #0005}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 15% -15%,#273143 0,transparent 42%),var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
-header{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 28px;border-bottom:1px solid #ffffff0c;position:sticky;top:0;background:#101114dc;backdrop-filter:blur(22px);z-index:5}
-.brand{font-size:20px;font-weight:750;letter-spacing:-.5px}.actions{display:flex;gap:9px;align-items:center}
-button{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--line);background:var(--panel2);border-radius:12px;padding:9px 14px}button:hover{border-color:#656875}button.primary{background:var(--accent);border-color:var(--accent);color:white}button.ghost{background:transparent}
-main{max-width:1500px;margin:auto;padding:26px 28px 60px}.tabs{display:flex;align-items:center;gap:8px;margin-bottom:24px;overflow:auto}.tab{border-radius:999px;padding:9px 16px;background:transparent;border-color:transparent;color:var(--muted);white-space:nowrap}.tab.active{background:#ffffff13;color:var(--text);border-color:#ffffff12}
-.heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:18px}.heading h1{font-size:29px;letter-spacing:-1px;margin:0}.heading p{color:var(--muted);margin:6px 0 0}
-.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:170px;gap:14px;grid-auto-flow:dense}
-.widget{position:relative;min-width:0;min-height:0;border:1px solid #ffffff12;border-radius:23px;background:var(--panel);overflow:hidden;box-shadow:var(--shadow);transition:border-color .18s,transform .18s}
+:root{color-scheme:dark;--bg:#101114;--panel:#202126;--panel2:#2b2c32;--text:#f5f5f7;--muted:#a0a1aa;--accent:#0a84ff;--line:#ffffff18;--shadow:0 14px 38px #0007}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 55% 0,#34363a 0,transparent 54%),linear-gradient(140deg,#191a1d,#09090a 75%);color:var(--text);font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+.layout{display:grid;grid-template-columns:208px minmax(0,1fr);min-height:100vh}
+aside{background:#050506;border-right:1px solid #ffffff10;padding:14px 12px;display:flex;flex-direction:column;gap:12px;min-height:100vh;position:sticky;top:0;height:100vh;overflow:auto}
+.side-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.side-actions button{padding:8px 3px;font-size:12px;border-radius:9px}
+.addon-list{display:flex;flex-direction:column;gap:8px}.addon-card{background:#a4a4a6;color:#171719;border-radius:18px;padding:9px;overflow:hidden}.addon-head{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:2px 3px 8px;font-weight:650}.addon-head button{border:0;background:transparent;color:#111;padding:3px 5px;font-size:17px}.addon-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.addon-widgets{display:flex;flex-direction:column;gap:5px}.addon-widget{display:flex;align-items:center;gap:10px;border:0;background:#080809;color:#fff;border-radius:11px;padding:8px;width:100%;text-align:left;min-height:48px}.addon-widget.selected{outline:2px solid var(--accent)}.addon-widget.added{background:#26272c}.addon-widget .ico{width:34px;height:34px;border-radius:8px;background:#ffef00;color:#111;display:grid;place-items:center;font-size:20px;flex:none}.addon-widget .label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+main{min-width:0;padding:22px clamp(16px,3vw,38px) 40px}.topline{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}.tabs{display:flex;gap:7px;overflow:auto}.tab{border:1px solid transparent;background:transparent;color:var(--muted);border-radius:999px;padding:8px 13px;white-space:nowrap}.tab.active{background:#ffffff16;color:#fff;border-color:#ffffff18}.main-actions{display:flex;gap:8px}.main-actions button{padding:8px 12px}
+h1{font-size:24px;letter-spacing:-.6px;margin:0 0 5px}.sub{color:var(--muted);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(105px,1fr));grid-auto-rows:minmax(105px, min(13vw,145px));gap:clamp(10px,1.8vw,22px);grid-auto-flow:dense;align-content:start}
+.widget{position:relative;min-width:0;min-height:0;border:2px solid #f5f5f7;border-radius:24px;background:linear-gradient(145deg,#333438,#17181b);overflow:hidden;box-shadow:0 8px 25px #0005}
 .widget iframe{width:100%;height:100%;border:0;display:block;background:transparent}
-.widget.w2{grid-column:span 2}.widget.w3{grid-column:span 3}.widget.w4{grid-column:span 4}.widget.h2{grid-row:span 2}.widget.h3{grid-row:span 3}
-.editing .widget{outline:1px dashed #ffffff55;outline-offset:2px;cursor:grab}.editing .widget:active{cursor:grabbing}.widget-tools{display:none;position:absolute;top:9px;right:9px;z-index:2;gap:5px}.editing .widget-tools{display:flex}.widget-tools button{padding:5px 9px;background:#111c;border-color:#ffffff35;backdrop-filter:blur(10px);font-size:12px}.widget-tools .remove{color:#ff6961}
-.empty{border:1px dashed #454751;border-radius:22px;display:grid;place-items:center;color:var(--muted);min-height:180px;grid-column:1/-1}
-#side{position:fixed;inset:0 0 0 auto;width:min(390px,92vw);background:#1a1b20;z-index:20;transform:translateX(105%);transition:transform .22s ease;box-shadow:-20px 0 60px #0008;border-left:1px solid var(--line);padding:22px;overflow:auto}#side.open{transform:none}#scrim{position:fixed;inset:0;background:#0008;z-index:19;display:none}#scrim.show{display:block}
-.sidehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:15px}.sidehead h2{margin:0;font-size:21px}.search{width:100%;padding:12px 14px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);color:var(--text);margin-bottom:16px}
-.addon-group{margin:18px 0}.addon-group h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0 0 9px}
-.widget-option{display:flex;align-items:center;gap:12px;background:var(--panel2);border:1px solid var(--line);border-radius:15px;padding:12px;margin:8px 0}
-.option-icon{width:40px;height:40px;border-radius:12px;background:#ffffff0d;display:grid;place-items:center;font-size:21px}.option-info{flex:1;min-width:0}.option-info b{display:block}.option-info small{color:var(--muted)}
-#editbar{display:none;gap:8px;align-items:center;color:var(--muted);font-size:13px}.editing #editbar{display:flex}
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:20px;padding:22px;width:min(440px,92vw)}dialog::backdrop{background:#0009;backdrop-filter:blur(4px)}dialog label{display:block;color:var(--muted);font-size:13px;margin:12px 0 5px}dialog input,dialog select{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);padding:11px;border-radius:10px}dialog menu{display:flex;justify-content:flex-end;gap:8px;padding:12px 0 0}
-.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#303139;border:1px solid #ffffff25;border-radius:999px;padding:11px 18px;z-index:50;display:none;box-shadow:var(--shadow)}
-@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:155px}.widget.w3,.widget.w4{grid-column:span 2}header{padding:0 16px}main{padding:20px 16px 50px}}
-@media(max-width:480px){.brand{font-size:17px}header{height:64px;padding:0 12px}.actions button{padding:8px 10px;font-size:13px}.grid{gap:10px;grid-auto-rows:145px}.widget{border-radius:18px}.heading h1{font-size:24px}}
-</style>
-</head>
-<body>
-<header><div class="brand">◈ StreamDeck</div><div class="actions"><div id="editbar"><button id="addTab" class="ghost">＋ Tab</button></div><button id="addWidget" class="ghost" hidden>＋ Widget</button><button id="edit">Edit</button></div></header>
-<main><nav class="tabs" id="tabs"></nav><div class="heading"><div><h1 id="tabTitle">Home</h1><p id="subtitle">Your space, your controls.</p></div></div><section class="grid" id="grid"></section></main>
-<div id="scrim"></div><aside id="side"><div class="sidehead"><h2>Add a widget</h2><button id="closeSide">✕</button></div><input class="search" id="search" placeholder="Search widgets"><div id="options"></div><hr style="border:0;border-top:1px solid var(--line);margin:22px 0"><h3>Install an addon</h3><p style="color:var(--muted);font-size:13px">Paste a GitHub addon URL. Restart the app after installing so its routes can be loaded.</p><input class="search" id="installUrl" placeholder="https://github.com/user/addon"><button class="primary" id="installAddon">Install addon</button></aside>
-<dialog id="tabDialog"><form method="dialog"><h2>New tab</h2><label>Tab name</label><input id="newTabName" maxlength="32" placeholder="e.g. Media"><menu><button value="cancel">Cancel</button><button class="primary" id="saveTab" value="default">Create</button></menu></form></dialog>
-<dialog id="widgetSettingsDialog"><form method="dialog"><h2>Widget settings</h2><label>Command to run</label><input id="commandSetting" placeholder="e.g. uname -a"><menu><button value="cancel">Cancel</button><button class="primary" id="saveWidgetSettings" value="default">Save</button></menu></form></dialog>
-<dialog id="sizeDialog"><form method="dialog"><h2>Add widget</h2><p id="sizeName" style="color:var(--muted)"></p><label>Widget size</label><select id="sizePreset"></select><menu><button value="cancel">Cancel</button><button class="primary" id="confirmAdd" value="default">Add widget</button></menu></form></dialog>
+.widget.w2{grid-column:span 2}.widget.w3{grid-column:span 3}.widget.w4{grid-column:span 4}.widget.w5{grid-column:span 5}.widget.h2{grid-row:span 2}.widget.h3{grid-row:span 3}
+.widget-tools{display:none;position:absolute;top:7px;right:7px;z-index:2;gap:4px}.editing .widget-tools{display:flex}.widget-tools button{padding:5px 8px;font-size:11px;background:#111d;border-color:#ffffff44}
+.widget.selected{outline:3px solid var(--accent);outline-offset:3px}.editing .widget{cursor:grab}
+.empty{grid-column:1/-1;min-height:220px;display:grid;place-items:center;color:var(--muted);border:2px dashed #ffffff30;border-radius:22px}
+button{font:inherit;cursor:pointer;color:inherit;border:1px solid var(--line);background:var(--panel2);border-radius:10px;padding:9px 12px}button:hover{border-color:#ffffff66}button.primary{background:var(--accent);border-color:var(--accent);color:white}button.danger{color:#ff6961}
+dialog{background:#202126;color:var(--text);border:1px solid #ffffff22;border-radius:18px;padding:22px;width:min(500px,94vw);max-height:85vh;overflow:auto;box-shadow:var(--shadow)}dialog::backdrop{background:#000a;backdrop-filter:blur(5px)}dialog h2{margin:0 0 8px}dialog p{color:var(--muted);margin:0 0 14px}.setting-tabs{display:flex;gap:7px;margin:14px 0}.setting-tabs button.active{background:var(--accent);border-color:var(--accent)}.field{margin:13px 0}.field label{display:block;color:#c6c6cc;font-size:13px;margin-bottom:6px}.field small{display:block;color:var(--muted);margin-top:5px}.field input,.field select,.field textarea{width:100%;background:#111216;color:#fff;border:1px solid #ffffff25;border-radius:9px;padding:10px;font:inherit}.field textarea{min-height:80px;resize:vertical}.field input[type=checkbox]{width:auto}.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#303139;border:1px solid #ffffff25;border-radius:999px;padding:10px 17px;z-index:30;display:none}
+@media(max-width:760px){.layout{grid-template-columns:150px minmax(0,1fr)}aside{padding:10px 8px}.side-actions button{font-size:10px}.grid{grid-template-columns:repeat(3,minmax(75px,1fr));grid-auto-rows:110px}.widget.w4,.widget.w5{grid-column:span 3}.topline{align-items:flex-start;flex-direction:column}}
+@media(max-width:480px){.layout{grid-template-columns:118px minmax(0,1fr)}.addon-card{padding:6px}.addon-head{font-size:12px}.addon-widget{padding:5px;gap:5px;font-size:11px}.addon-widget .ico{width:27px;height:27px}.grid{grid-template-columns:repeat(2,minmax(65px,1fr));grid-auto-rows:100px;gap:9px}.widget.w3,.widget.w4,.widget.w5{grid-column:span 2}main{padding:14px 10px}.main-actions button{font-size:11px;padding:7px}}
+</style></head><body>
+<div class="layout">
+<aside>
+ <div class="side-actions"><button id="edit">Edit</button><button id="add">Add</button><button id="delete" class="danger">Delete</button></div>
+ <div class="addon-list" id="addonList"></div>
+</aside>
+<main>
+ <div class="topline"><nav class="tabs" id="tabs"></nav><div class="main-actions"><button id="addTab">＋ Tab</button></div></div>
+ <h1 id="tabTitle">Home</h1><p class="sub" id="subtitle">Select an addon widget to add it to this tab.</p>
+ <section class="grid" id="grid"></section>
+</main></div>
+<dialog id="settingsDialog"><h2 id="settingsTitle">Addon settings</h2><p id="settingsDescription">Configure settings for this addon.</p><div class="setting-tabs"><button id="globalTab" class="active">Global</button><button id="localTab">Local</button></div><div id="settingsFields"></div><div class="dialog-actions"><button id="cancelSettings">Cancel</button><button id="saveSettings" class="primary">Save settings</button></div></dialog>
+<dialog id="tabDialog"><h2>New tab</h2><div class="field"><label for="newTabName">Tab name</label><input id="newTabName" maxlength="32" placeholder="e.g. Media"></div><div class="dialog-actions"><button id="cancelTab">Cancel</button><button id="saveTab" class="primary">Create</button></div></dialog>
 <div class="toast" id="toast"></div>
 <script>
-const $=id=>document.getElementById(id);let config,activeTab=null,editing=false,addons=[],pendingWidget=null,dragId=null,widgetSettingsTarget=null;
+const $=id=>document.getElementById(id);let config,activeTab=null,editing=false,addons=[],selectedAddon=null,selectedWidget=null,settingsScope="global",settingsTarget=null,settingsValues={};
 const uid=()=>Math.random().toString(36).slice(2,10);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 function toast(msg){const t=$("toast");t.textContent=msg;t.style.display="block";clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.style.display="none",2400)}
-async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});const j=await r.json();if(!r.ok||j.ok===false)throw Error(j.error||r.statusText);return j}
+async function api(url,opts={}){const r=await fetch(url,{headers:{"Content-Type":"application/json",...(opts.headers||{})},...opts});let j={};try{j=await r.json()}catch{}if(!r.ok||j.ok===false)throw Error(j.error||r.statusText);return j}
 async function save(){await api("/api/config",{method:"POST",body:JSON.stringify(config)})}
 function tab(){return config.tabs.find(t=>t.id===activeTab)||config.tabs[0]}
-function renderTabs(){$("tabs").innerHTML=config.tabs.map(t=>'<button class="tab '+(t.id===activeTab?'active':'')+'" data-tab="'+esc(t.id)+'">'+esc(t.icon||"◦")+' '+esc(t.name)+'</button>').join("");$("tabs").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{activeTab=b.dataset.tab;render()})}
-function widgetUrl(w){const settings=encodeURIComponent(JSON.stringify(w.settings||{}));return "/addons/"+encodeURIComponent(w.addon)+"/widgets/"+encodeURIComponent(w.widget)+"?settings="+settings+"&instance="+encodeURIComponent(w.id)+"&tab="+encodeURIComponent(activeTab)}
-function setSizeOptions(sizes,selected){const allowed=(sizes&&sizes.length?sizes:["1x1"]);$("sizePreset").innerHTML=allowed.map(v=>`<option value="${esc(v)}">${esc(v.replace("x"," × "))}</option>`).join("");const value=(selected?.w||1)+"x"+(selected?.h||1);$("sizePreset").value=allowed.includes(value)?value:allowed[0]}
-function render(){const t=tab();if(!t)return;document.body.classList.toggle("editing",editing);$("edit").textContent=editing?"Done":"Edit";$("addWidget").hidden=!editing;$("tabTitle").textContent=t.name;$("subtitle").textContent=editing?"Drag widgets to move them. Use the controls to resize or remove.":"Your space, your controls.";renderTabs();const grid=$("grid");grid.innerHTML="";
-if(!t.widgets.length){grid.innerHTML='<div class="empty">No widgets yet. Press Edit, then ＋ Widget to add one.</div>';return}
-t.widgets.forEach(w=>{const el=document.createElement("article");el.className="widget w"+Math.min(4,Math.max(1,w.size?.w||1))+" h"+Math.min(3,Math.max(1,w.size?.h||1));el.dataset.id=w.id;el.draggable=editing;el.innerHTML='<div class="widget-tools"><button class="configure">Settings</button><button class="resize">Size</button><button class="remove">Remove</button></div><iframe loading="lazy" title="'+esc(w.title||w.widget)+'" src="'+esc(widgetUrl(w))+'" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>';grid.appendChild(el);
-el.querySelector(".configure").hidden=w.addon!=="command";el.querySelector(".configure").onclick=()=>{widgetSettingsTarget=w;$("commandSetting").value=w.settings?.command||"";$("widgetSettingsDialog").showModal()};
-el.querySelector(".remove").onclick=async()=>{t.widgets=t.widgets.filter(x=>x.id!==w.id);await save();render()};
-el.querySelector(".resize").onclick=()=>{pendingWidget=w;const definition=(addons.find(a=>a.id===w.addon)?.widgets||[]).find(x=>x.id===w.widget);w.sizes=w.sizes||definition?.sizes||["1x1"];$("sizeName").textContent=w.title||w.widget;setSizeOptions(w.sizes,w.size);$("sizeDialog").showModal();$("confirmAdd").textContent="Save size"};
-el.addEventListener("dragstart",e=>{dragId=w.id;e.dataTransfer.effectAllowed="move"});el.addEventListener("dragover",e=>{if(editing)e.preventDefault()});el.addEventListener("drop",async e=>{e.preventDefault();if(!editing||!dragId||dragId===w.id)return;const list=t.widgets,from=list.findIndex(x=>x.id===dragId),to=list.findIndex(x=>x.id===w.id);const [moved]=list.splice(from,1);list.splice(to,0,moved);dragId=null;await save();render()})})}
-async function loadOptions(){addons=await api("/api/addons");drawOptions()}
-function drawOptions(){const q=$("search").value.toLowerCase();$("options").innerHTML="";addons.forEach(a=>{const widgets=a.widgets||[];const matches=widgets.filter(w=>(a.name+" "+w.name+" "+w.description).toLowerCase().includes(q));if(!matches.length)return;const group=document.createElement("section");group.className="addon-group";group.innerHTML="<h3>"+esc(a.name||a.id)+"</h3>";matches.forEach(w=>{const row=document.createElement("div");row.className="widget-option";row.innerHTML='<div class="option-icon">'+esc(w.icon||"◈")+'</div><div class="option-info"><b>'+esc(w.name||w.id)+'</b><small>'+esc(w.description||"")+' · '+esc((w.sizes||["1x1"]).join(", "))+'</small></div><button class="primary">Add</button>';row.querySelector("button").onclick=()=>{const [dw,dh]=(w.default_size||"1x1").split("x").map(Number);pendingWidget={addon:a.id,widget:w.id,title:w.name||w.id,icon:w.icon||"",settings:{},sizes:w.sizes||["1x1"],size:{w:dw,h:dh}};$("sizeName").textContent=w.name||w.id;setSizeOptions(pendingWidget.sizes,{w:dw,h:dh});$("confirmAdd").textContent="Add widget";$("sizeDialog").showModal()};group.appendChild(row)});$("options").appendChild(group)})}
-function openSide(){$("scrim").classList.add("show");$("side").classList.add("open");$("search").value="";drawOptions()}
-function closeSide(){$("scrim").classList.remove("show");$("side").classList.remove("open")}
-$("addWidget").onclick=openSide;$("closeSide").onclick=closeSide;$("scrim").onclick=closeSide;$("search").oninput=drawOptions;
-$("installAddon").onclick=async()=>{const url=$("installUrl").value.trim();if(!url){toast("Enter a GitHub URL first");return}try{await api("/api/addons/install",{method:"POST",body:JSON.stringify({url})});toast("Addon installed. Restart StreamDeck Web to load its routes.");$("installUrl").value=""}catch(e){toast(e.message)}};
-$("edit").onclick=()=>{editing=!editing;render()};$("addTab").onclick=()=>{$("newTabName").value="";$("tabDialog").showModal()};
-$("saveWidgetSettings").onclick=async e=>{e.preventDefault();if(!widgetSettingsTarget)return;widgetSettingsTarget.settings={...(widgetSettingsTarget.settings||{}),command:$("commandSetting").value.trim()};await save();$("widgetSettingsDialog").close();render()};
-$("saveTab").onclick=async e=>{e.preventDefault();const name=$("newTabName").value.trim();if(!name)return;const t={id:uid(),name,icon:"◦",widgets:[]};config.tabs.push(t);activeTab=t.id;await save();$("tabDialog").close();render()};
-$("confirmAdd").onclick=async e=>{e.preventDefault();if(!pendingWidget)return;const w=pendingWidget;w.id=w.id||uid();const [width,height]=$("sizePreset").value.split("x").map(Number);w.size={w:width,h:height};tab().widgets.push(w);await save();$("sizeDialog").close();closeSide();pendingWidget=null;render()};
-window.addEventListener("message",async e=>{if(e.origin!==location.origin||!e.data||typeof e.data!=="object")return;const frame=[...document.querySelectorAll(".widget iframe")].find(f=>f.contentWindow===e.source);if(!frame)return;const host=frame.closest(".widget");const instance=host?.dataset.id;if(e.data.type==="update-settings"&&e.data.instance===instance&&e.data.settings&&typeof e.data.settings==="object"){const w=tab().widgets.find(x=>x.id===instance);if(w){w.settings={...(w.settings||{}),...e.data.settings};await save()}}if(e.data.type==="navigate"&&typeof e.data.tab==="string"&&config.tabs.some(t=>t.id===e.data.tab)){activeTab=e.data.tab;render()}});
-async function init(){try{config=await api("/api/config");if(!config.tabs?.length)config.tabs=[{id:"home",name:"Home",icon:"⌂",widgets:[]}];activeTab=config.tabs[0].id;await loadOptions();render()}catch(e){toast(e.message)}}
+function addon(id){return addons.find(a=>a.id===id)}
+function allWidgets(){return config.tabs.flatMap(t=>(t.widgets||[]).map(w=>({...w,_tab:t.id})))}
+function renderTabs(){$("tabs").innerHTML=config.tabs.map(t=>'<button class="tab '+(t.id===activeTab?'active':'')+'" data-tab="'+esc(t.id)+'">'+esc(t.icon||"◦")+' '+esc(t.name)+'</button>').join("");$("tabs").querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{activeTab=b.dataset.tab;selectedWidget=null;render()})}
+function renderSidebar(){
+ const list=$("addonList");list.innerHTML="";
+ addons.forEach(a=>{
+  const card=document.createElement("section");card.className="addon-card";
+  const head=document.createElement("div");head.className="addon-head";
+  head.innerHTML='<span class="addon-name">'+esc(a.name||a.id)+'</span><button title="Addon settings" aria-label="Addon settings">⚙</button>';
+  head.querySelector("button").onclick=()=>openSettings(a.id,null);
+  card.appendChild(head);
+  const rows=document.createElement("div");rows.className="addon-widgets";
+  (a.widgets||[]).forEach(w=>{
+   const row=document.createElement("button");row.className="addon-widget";
+   row.innerHTML='<span class="ico">'+esc(w.icon||"◈")+'</span><span class="label">'+esc(w.name||w.id)+'</span>';
+   row.onclick=()=>{selectedAddon=a.id;if(editing)addWidget(a,w);else{const found=tab().widgets.find(x=>x.addon===a.id&&x.widget===w.id);if(found){selectedWidget=found.id;render()}else toast("Press Edit, then select Add to place this widget.")}};
+   rows.appendChild(row);
+  });
+  card.appendChild(rows);list.appendChild(card);
+ });
+}
+function widgetUrl(w){const global=(config.addon_settings||{})[w.addon]||{};return "/addons/"+encodeURIComponent(w.addon)+"/widgets/"+encodeURIComponent(w.widget)+"?settings="+encodeURIComponent(JSON.stringify(w.settings||{}))+"&globalSettings="+encodeURIComponent(JSON.stringify(global))+"&instance="+encodeURIComponent(w.id)+"&tab="+encodeURIComponent(activeTab)}
+function render(){
+ const t=tab();if(!t)return;document.body.classList.toggle("editing",editing);$("edit").textContent=editing?"Done":"Edit";$("tabTitle").textContent=t.name;
+ $("subtitle").textContent=editing?"Select a widget to edit or delete it. Choose an addon on the left to add its widgets.":"Your widgets and controls.";
+ renderTabs();renderSidebar();const grid=$("grid");grid.innerHTML="";
+ if(!t.widgets.length){grid.innerHTML='<div class="empty">No widgets on this tab yet.</div>';return}
+ t.widgets.forEach(w=>{
+  const el=document.createElement("article");el.className="widget w"+Math.min(5,Math.max(1,w.size?.w||1))+" h"+Math.min(3,Math.max(1,w.size?.h||1))+(selectedWidget===w.id?" selected":"");el.dataset.id=w.id;el.draggable=editing;
+  el.innerHTML='<div class="widget-tools"><button class="configure">Settings</button><button class="resize">Size</button></div><iframe loading="lazy" title="'+esc(w.title||w.widget)+'" src="'+esc(widgetUrl(w))+'" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>';
+  grid.appendChild(el);
+  el.querySelector(".configure").onclick=()=>openSettings(w.addon,w);
+  el.querySelector(".resize").onclick=()=>{const def=(addon(w.addon)?.widgets||[]).find(x=>x.id===w.widget);const sizes=def?.sizes||["1x1","2x1","2x2"];const current=(w.size?.w||1)+"x"+(w.size?.h||1);const options=sizes.map(x=>'<option value="'+esc(x)+'" '+(x===current?"selected":"")+'>'+esc(x)+'</option>').join("");const choice=prompt("Widget size ("+sizes.join(", ")+")",sizes.includes(current)?current:(def?.default_size||"1x1"));if(choice&&sizes.includes(choice)){const [width,height]=choice.split("x").map(Number);w.size={w:width,h:height};save().then(render).catch(e=>toast(e.message))}};
+  el.onclick=()=>{if(editing){selectedWidget=w.id;render()}};
+  el.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",w.id);e.dataTransfer.effectAllowed="move"});
+  el.addEventListener("dragover",e=>{if(editing)e.preventDefault()});
+  el.addEventListener("drop",async e=>{e.preventDefault();if(!editing)return;const from=e.dataTransfer.getData("text/plain");const list=t.widgets;const i=list.findIndex(x=>x.id===from),j=list.findIndex(x=>x.id===w.id);if(i<0||j<0||i===j)return;const [m]=list.splice(i,1);list.splice(j,0,m);await save();render()});
+ });
+}
+function addWidget(a,w){
+ const t=tab();if(t.widgets.some(x=>x.addon===a.id&&x.widget===w.id)){toast("That widget is already on this tab.");return}
+ const [width,height]=(w.default_size||"1x1").split("x").map(Number);
+ const item={id:uid(),addon:a.id,widget:w.id,title:w.name||w.id,icon:w.icon||"",size:{w:width,h:height},settings:{}};
+ t.widgets.push(item);selectedWidget=item.id;save().then(()=>{render();toast("Widget added")}).catch(e=>toast(e.message));
+}
+function renderSettingsFields(){
+ const defs=settingsTarget.scope==="global"?settingsTarget.addon.settings||[]:settingsTarget.addon.settings||[];
+ const vals=settingsScope==="global"?settingsTarget.global:settingsTarget.local;
+ $("settingsFields").innerHTML="";
+ if(!defs.length){$("settingsFields").innerHTML='<p>This addon does not define any settings yet.</p>';return}
+ defs.forEach(f=>{
+  const value=vals[f.name]??f.default??"";
+  const wrap=document.createElement("div");wrap.className="field";
+  const label=document.createElement("label");label.textContent=f.label||f.name;wrap.appendChild(label);
+  let input;
+  if(f.type==="select"){input=document.createElement("select");(f.options||[]).forEach(opt=>{const o=document.createElement("option");o.value=typeof opt==="object"?opt.value:opt;o.textContent=typeof opt==="object"?opt.label:opt;input.appendChild(o)});input.value=value}
+  else if(f.type==="checkbox"){input=document.createElement("input");input.type="checkbox";input.checked=!!value}
+  else if(f.type==="textarea"||f.type==="json"){input=document.createElement("textarea");input.value=typeof value==="string"?value:JSON.stringify(value,null,2);if(f.type==="json")input.spellcheck=false}
+  else{input=document.createElement("input");input.type=f.type==="number"?"number":f.type==="password"?"password":"text";input.value=value;input.placeholder=f.placeholder||""}
+  input.dataset.setting=f.name;wrap.appendChild(input);
+  if(f.description||f.help){const small=document.createElement("small");small.textContent=f.description||f.help;wrap.appendChild(small)}
+  $("settingsFields").appendChild(wrap);
+ });
+}
+async function openSettings(addonId,widget){
+ const a=addon(addonId);if(!a)return;settingsTarget={addon:a,widget:widget,global:{...(config.addon_settings||{})[addonId]||{}},local:{...(widget?.settings||{})}};
+ settingsScope=widget?"local":"global";$("settingsTitle").textContent=(a.name||a.id)+" settings";
+ $("settingsDescription").textContent=widget?"Global settings apply to every widget. Local settings apply only to this widget.":"Configure settings shared by all widgets from this addon.";
+ $("globalTab").hidden=!widget;$("localTab").hidden=!widget;$("globalTab").classList.toggle("active",settingsScope==="global");$("localTab").classList.toggle("active",settingsScope==="local");
+ $("settingsDialog").showModal();renderSettingsFields();
+}
+function collectSettings(){
+ const out={};$("settingsFields").querySelectorAll("[data-setting]").forEach(input=>{
+  const name=input.dataset.setting;let value=input.type==="checkbox"?input.checked:input.value;
+  const def=(settingsTarget.addon.settings||[]).find(x=>x.name===name);
+  if(def?.type==="json"){try{value=value.trim()?JSON.parse(value):{}}catch(e){throw Error("Invalid JSON in "+(def.label||name))}}
+  if(def?.type==="number"&&value!=="")value=Number(value);
+  out[name]=value;
+ });return out;
+}
+$("globalTab").onclick=()=>{if(!settingsTarget?.widget)return;settingsScope="global";$("globalTab").classList.add("active");$("localTab").classList.remove("active");renderSettingsFields()};
+$("localTab").onclick=()=>{if(!settingsTarget?.widget)return;settingsScope="local";$("localTab").classList.add("active");$("globalTab").classList.remove("active");renderSettingsFields()};
+$("saveSettings").onclick=async()=>{
+ try{const values=collectSettings();if(settingsScope==="global"){const result=await api("/api/addons/"+encodeURIComponent(settingsTarget.addon.id)+"/settings",{method:"POST",body:JSON.stringify({settings:values})});config.addon_settings=config.addon_settings||{};config.addon_settings[settingsTarget.addon.id]=result.settings}
+ else{settingsTarget.widget.settings=values;await save()}
+ $("settingsDialog").close();render();toast("Settings saved");
+ }catch(e){toast(e.message)}
+};
+$("cancelSettings").onclick=()=>$("settingsDialog").close();
+$("edit").onclick=()=>{editing=!editing;render()};
+$("add").onclick=()=>{editing=true;render();if(!selectedAddon)selectedAddon=addons[0]?.id;const a=addon(selectedAddon);if(a?.widgets?.length)addWidget(a,a.widgets[0]);else toast("Select an addon widget on the left.")};
+$("delete").onclick=async()=>{if(!selectedWidget){toast("Select a widget first.");return}tab().widgets=tab().widgets.filter(w=>w.id!==selectedWidget);selectedWidget=null;await save();render();toast("Widget removed")};
+$("addTab").onclick=()=>{$("newTabName").value="";$("tabDialog").showModal()};
+$("cancelTab").onclick=()=>$("tabDialog").close();
+$("saveTab").onclick=async()=>{const name=$("newTabName").value.trim();if(!name)return;const t={id:uid(),name:name,icon:"◦",widgets:[]};config.tabs.push(t);activeTab=t.id;await save();$("tabDialog").close();render()};
+window.addEventListener("message",async e=>{
+ if(e.origin!==location.origin||!e.data||typeof e.data!=="object")return;
+ const frame=[...document.querySelectorAll(".widget iframe")].find(f=>f.contentWindow===e.source);if(!frame)return;
+ const instance=frame.closest(".widget")?.dataset.id;if(e.data.type==="update-settings"&&e.data.instance===instance&&e.data.settings&&typeof e.data.settings==="object"){
+  const w=tab().widgets.find(x=>x.id===instance);if(w){w.settings={...(w.settings||{}),...e.data.settings};await save()}
+ }
+ if(e.data.type==="navigate"&&typeof e.data.tab==="string"&&config.tabs.some(t=>t.id===e.data.tab)){activeTab=e.data.tab;selectedWidget=null;render()}
+});
+async function init(){try{config=await api("/api/config");config.addon_settings=config.addon_settings||{};if(!config.tabs?.length)config.tabs=[{id:"home",name:"Home",icon:"⌂",widgets:[]}];activeTab=config.tabs[0].id;addons=await api("/api/addons");selectedAddon=addons[0]?.id||null;render()}catch(e){toast(e.message)}}
 init();
 </script></body></html>
