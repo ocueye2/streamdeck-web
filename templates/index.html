@@ -53,17 +53,22 @@ function renderSidebar(){
  addons.forEach(a=>{
   const card=document.createElement("section");card.className="addon-card";
   const head=document.createElement("div");head.className="addon-head";
-  head.innerHTML='<span class="addon-name">'+esc(a.name||a.id)+'</span><button title="Addon settings" aria-label="Addon settings">⚙</button>';
-  head.querySelector("button").onclick=()=>openSettings(a.id,null);
+  head.innerHTML='<span class="addon-name" role="button" tabindex="0">'+esc(a.name||a.id)+'</span><button title="Addon settings" aria-label="Addon settings">⚙</button>';
+  head.querySelector(".addon-name").onclick=()=>{selectedAddon=a.id;renderSidebar()};
+  head.querySelector(".addon-name").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();selectedAddon=a.id;renderSidebar()}};
+  head.querySelector("button").onclick=e=>{e.stopPropagation();openSettings(a.id,null)};
   card.appendChild(head);
-  const rows=document.createElement("div");rows.className="addon-widgets";
-  (a.widgets||[]).forEach(w=>{
-   const row=document.createElement("button");row.className="addon-widget";
-   row.innerHTML='<span class="ico">'+esc(w.icon||"◈")+'</span><span class="label">'+esc(w.name||w.id)+'</span>';
-   row.onclick=()=>{selectedAddon=a.id;if(editing)addWidget(a,w);else{const found=tab().widgets.find(x=>x.addon===a.id&&x.widget===w.id);if(found){selectedWidget=found.id;render()}else toast("Press Edit, then select Add to place this widget.")}};
-   rows.appendChild(row);
-  });
-  card.appendChild(rows);list.appendChild(card);
+  if(selectedAddon===a.id){
+   const rows=document.createElement("div");rows.className="addon-widgets";
+   (a.widgets||[]).forEach(w=>{
+    const row=document.createElement("button");row.className="addon-widget";
+    row.innerHTML='<span class="ico">'+esc(w.icon||"◈")+'</span><span class="label">'+esc(w.name||w.id)+'</span>';
+    row.onclick=()=>{if(editing)addWidget(a,w);else{const found=tab().widgets.find(x=>x.addon===a.id&&x.widget===w.id);if(found){selectedWidget=found.id;render()}else toast("Press Edit, then choose Add to place this widget.")}};
+    rows.appendChild(row);
+   });
+   card.appendChild(rows);
+  }
+  list.appendChild(card);
  });
 }
 function widgetUrl(w){return "/addons/"+encodeURIComponent(w.addon)+"/widgets/"+encodeURIComponent(w.widget)+"?settings="+encodeURIComponent(JSON.stringify(w.settings||{}))+"&instance="+encodeURIComponent(w.id)+"&tab="+encodeURIComponent(activeTab)}
@@ -76,8 +81,8 @@ function render(){
   const el=document.createElement("article");el.className="widget w"+Math.min(5,Math.max(1,w.size?.w||1))+" h"+Math.min(3,Math.max(1,w.size?.h||1))+(selectedWidget===w.id?" selected":"");el.dataset.id=w.id;el.draggable=editing;
   el.innerHTML='<div class="widget-tools"><button class="configure">Settings</button><button class="resize">Size</button></div><iframe loading="lazy" title="'+esc(w.title||w.widget)+'" src="'+esc(widgetUrl(w))+'" sandbox="allow-scripts allow-forms allow-same-origin allow-popups"></iframe>';
   grid.appendChild(el);
-  el.querySelector(".configure").onclick=()=>openSettings(w.addon,w);
-  el.querySelector(".resize").onclick=()=>{const def=(addon(w.addon)?.widgets||[]).find(x=>x.id===w.widget);const sizes=def?.sizes||["1x1","2x1","2x2"];const current=(w.size?.w||1)+"x"+(w.size?.h||1);const options=sizes.map(x=>'<option value="'+esc(x)+'" '+(x===current?"selected":"")+'>'+esc(x)+'</option>').join("");const choice=prompt("Widget size ("+sizes.join(", ")+")",sizes.includes(current)?current:(def?.default_size||"1x1"));if(choice&&sizes.includes(choice)){const [width,height]=choice.split("x").map(Number);w.size={w:width,h:height};save().then(render).catch(e=>toast(e.message))}};
+  el.querySelector(".configure").onclick=e=>{e.stopPropagation();openSettings(w.addon,w)};
+  el.querySelector(".resize").onclick=e=>{e.stopPropagation();const def=(addon(w.addon)?.widgets||[]).find(x=>x.id===w.widget);const sizes=def?.sizes||["1x1","2x1","2x2"];const current=(w.size?.w||1)+"x"+(w.size?.h||1);const options=sizes.map(x=>'<option value="'+esc(x)+'" '+(x===current?"selected":"")+'>'+esc(x)+'</option>').join("");const choice=prompt("Widget size ("+sizes.join(", ")+")",sizes.includes(current)?current:(def?.default_size||"1x1"));if(choice&&sizes.includes(choice)){const [width,height]=choice.split("x").map(Number);w.size={w:width,h:height};save().then(render).catch(e=>toast(e.message))}};
   el.onclick=()=>{if(editing){selectedWidget=w.id;render()}};
   el.addEventListener("dragstart",e=>{e.dataTransfer.setData("text/plain",w.id);e.dataTransfer.effectAllowed="move"});
   el.addEventListener("dragover",e=>{if(editing)e.preventDefault()});
@@ -135,7 +140,7 @@ $("saveSettings").onclick=async()=>{
 };
 $("cancelSettings").onclick=()=>$("settingsDialog").close();
 $("edit").onclick=()=>{editing=!editing;render()};
-$("add").onclick=()=>{editing=true;render();if(!selectedAddon)selectedAddon=addons[0]?.id;const a=addon(selectedAddon);if(a?.widgets?.length)addWidget(a,a.widgets[0]);else toast("Select an addon widget on the left.")};
+$("add").onclick=()=>{editing=true;render();toast("Choose a widget from the selected addon on the left.")};
 $("delete").onclick=async()=>{if(!selectedWidget){toast("Select a widget first.");return}tab().widgets=tab().widgets.filter(w=>w.id!==selectedWidget);selectedWidget=null;await save();render();toast("Widget removed")};
 $("addTab").onclick=()=>{$("newTabName").value="";$("tabDialog").showModal()};
 $("cancelTab").onclick=()=>$("tabDialog").close();
