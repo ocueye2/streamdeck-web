@@ -16,6 +16,7 @@ button:disabled{opacity:.5}.row{display:flex;gap:8px}.row button{flex:1}.result{
 <script>
 const params=new URLSearchParams(location.search);let settings={};try{settings=JSON.parse(params.get("settings")||"{}")}catch{}
 const input=document.getElementById("command");input.value=settings.command||"";
+input.addEventListener("change",()=>parent.postMessage({type:"update-settings",instance:params.get("instance"),settings:{command:input.value}},location.origin));
 document.getElementById("run").onclick=async()=>{const b=document.getElementById("run"),out=document.getElementById("result");if(!input.value.trim()){out.textContent="Enter a command first.";return}b.disabled=true;out.textContent="Running…";try{const r=await fetch("/addons/command/actions/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command:input.value})});const j=await r.json();out.textContent=j.ok?(j.stdout||j.message||"Command completed"):(j.error||"Command failed")}catch(e){out.textContent=e.message}finally{b.disabled=false}};
 </script>
 {% elif addon.id == "navigate" %}
