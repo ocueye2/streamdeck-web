@@ -673,7 +673,7 @@ def set_config():
                 width, height = int(size.get("w", 1)), int(size.get("h", 1))
             except (TypeError, ValueError):
                 return jsonify({"ok": False, "error": "invalid widget size"}), 400
-            if width not in range(1, 5) or height not in range(1, 4):
+            if width not in range(1, 6) or height not in range(1, 4):
                 return jsonify({"ok": False, "error": "invalid widget size"}), 400
     cfg["version"] = 2
     cfg.setdefault("theme", "dark")
