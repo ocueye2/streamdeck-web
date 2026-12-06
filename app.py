@@ -864,12 +864,15 @@ def set_addon_settings(addon_id):
     addons = {a.get("id"): a for a in load_addons()}
     if addon_id not in addons:
         return jsonify({"ok": False, "error": "addon not found"}), 404
-    spec = {f["name"]: f for f in (addons[addon_id].get("settings") or [])
-            if f.get("scope", "global") == "global"}
+    all_spec = {f["name"]: f for f in (addons[addon_id].get("settings") or [])}
+    spec = {name: field for name, field in all_spec.items()
+            if field.get("scope", "global") == "global"}
     body = request.get_json(force=True) or {}
     m = addon_meta(addon_id)
     saved = dict(m.get("settings", {}))
     for name, val in body.items():
+        if name in all_spec and name not in spec:
+            return jsonify({"ok": False, "error": f"{name} is a local widget setting"}), 400
         if name not in spec:
             continue
         field = spec[name]
