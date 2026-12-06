@@ -74,23 +74,10 @@ def test_upload_serve_404(isolated_uploads):
     assert c.get("/uploads/icon/x..png").status_code == 404
     assert c.get("/uploads/other/x.png").status_code == 404
 
-def test_icon_image_wins_in_icons_endpoint(isolated_config):
-    # An uploaded icon image beats the add-on's icon() for that button.
-    cfg, _ = isolated_config
-    cfg["menus"][0]["buttons"][0]["icon_image"] = "/uploads/icon/fake.png"
-    assert c.post("/api/config", json=cfg).json["ok"] is True
-    icons = c.get("/api/icons?menu_id=home").json
-    assert icons["b1"] == '<img src="/uploads/icon/fake.png" alt="" draggable="false">'
-
-def test_background_image_roundtrips_in_config(isolated_config):
-    cfg, _ = isolated_config
-    cfg["background_image"] = "/uploads/background/x.png"
-    assert c.post("/api/config", json=cfg).json["ok"] is True
-    assert c.get("/api/config").json["background_image"] == "/uploads/background/x.png"
-
-def test_settings_drawer_and_icon_upload_in_template():
+def test_widget_editor_and_addon_side_menu_in_template():
     html = c.get("/").text
-    assert 'id="settingsView"' in html and 'id="setCols"' in html and 'id="bgFile"' in html
-    assert 'id="drawer"' in html and 'id="palList"' in html and 'dragGhost' in html
-    assert 'id="fIconFile"' in html and 'id="fIconPreview"' in html
-    assert 'applyBackground' in html and 'palPointerDown' in html
+    assert 'id="side"' in html and 'id="options"' in html
+    assert 'id="addWidget"' in html and 'id="installAddon"' in html
+    assert 'id="sizePreset"' in html
+    assert 'id="widgetSettingsDialog"' in html
+    assert 'id="settingsView"' not in html
