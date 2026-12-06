@@ -139,6 +139,14 @@ bash appimage/build-appimage.sh
 
 The AppImage build and desktop manager are retained. Docker images and Docker deployment are not supported.
 
+## Publishing a release
+
+1. Merge the release changes into `main`, including the updated `VERSION` file.
+2. Create and push a tag that matches that version. For example, if `VERSION` contains `2.2.0`, push tag `v2.2.0`.
+3. The AppImage workflow runs tests, builds the matching AppImage, and creates or updates the GitHub Release with the AppImage and its `.zsync` file when available.
+
+The workflow stops if the tag version and `VERSION` do not match. This prevents a release tag from publishing an AppImage with the wrong embedded version. A normal push to `main` only creates a build artifact; it does not publish a release.
+
 ## Tests
 
 ```bash
