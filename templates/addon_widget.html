@@ -2,30 +2,30 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#f5f5f7}
-*{box-sizing:border-box}body{margin:0;height:100vh;background:transparent;padding:16px;display:flex;flex-direction:column;justify-content:center;gap:10px}
-h2{font-size:16px;margin:0;font-weight:650}p{margin:0;color:#989aa4;font-size:12px}
-input,select{width:100%;padding:10px 12px;border:1px solid #ffffff20;border-radius:10px;background:#25262d;color:#f5f5f7;font:inherit}
-button{border:0;border-radius:11px;padding:11px 14px;background:#0a84ff;color:white;font:inherit;font-weight:650;cursor:pointer}
-button:disabled{opacity:.5}.row{display:flex;gap:8px}.row button{flex:1}.result{font-size:12px;color:#989aa4;white-space:pre-wrap;overflow:auto;max-height:45%}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;background:transparent}
+body{padding:0;display:flex;align-items:stretch;justify-content:stretch}
+button{width:100%;height:100%;min-height:0;border:0;border-radius:18px;padding:16px;background:linear-gradient(145deg,#278fff,#0864ce);color:white;font:inherit;font-size:clamp(15px,4vw,22px);font-weight:700;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center}
+button:disabled{opacity:.65;cursor:wait}.sub{font-size:12px;font-weight:500;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis}.result{font-size:11px;font-weight:500;opacity:.9;max-height:35%;overflow:auto;white-space:pre-wrap;max-width:100%}
 </style></head><body>
 {% if addon.id == "command" %}
-<h2>⌘ Run command</h2>
-<p id="commandLabel"></p>
-<div class="row"><button id="run" disabled>Run</button></div><div class="result" id="result"></div>
+<button id="run"><span>⌘</span><span>Run command</span><span class="sub" id="commandLabel"></span><span class="result" id="result"></span></button>
 <script>
 const params=new URLSearchParams(location.search);let settings={};try{settings=JSON.parse(params.get("settings")||"{}")}catch{}
-const command=String(settings.command||"");document.getElementById("commandLabel").textContent=command||"Set a command in this widget's settings.";
-const run=document.getElementById("run");run.disabled=!command.trim();
-run.onclick=async()=>{const b=run,out=document.getElementById("result");if(!command.trim())return;b.disabled=true;out.textContent="Running…";try{const r=await fetch("/addons/command/actions/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command})});const j=await r.json();out.textContent=j.ok?(j.stdout||j.message||"Command completed"):(j.error||"Command failed")}catch(e){out.textContent=e.message}finally{b.disabled=false}};
+const command=String(settings.command||"").trim(),button=document.getElementById("run");
+document.getElementById("commandLabel").textContent=command||"Configure command in Local settings";
+button.disabled=!command;
+button.onclick=async()=>{if(!command)return;button.disabled=true;const out=document.getElementById("result");out.textContent="Running…";try{const r=await fetch("/addons/command/actions/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({command})});const j=await r.json();out.textContent=j.ok?(j.stdout||j.message||"Command completed"):(j.error||"Command failed")}catch(e){out.textContent=e.message}finally{button.disabled=false}};
 </script>
 {% elif addon.id == "navigate" %}
-<h2>↗ Move to tab</h2><p>Choose a tab to open.</p>
-<select id="target"></select><button id="go">Open tab</button>
+<button id="go"><span>↗</span><span id="targetName">Open tab</span><span class="sub">Switch dashboard tab</span></button>
 <script>
-const tabs={{ tabs|tojson }};const select=document.getElementById("target");tabs.forEach(t=>{const o=document.createElement("option");o.value=t.id;o.textContent=t.name;select.appendChild(o)});const current=new URLSearchParams(location.search).get("tab");if(tabs.some(t=>t.id===current))select.value=current;
-document.getElementById("go").onclick=()=>parent.postMessage({type:"navigate",tab:select.value},location.origin);
+const params=new URLSearchParams(location.search);let settings={};try{settings=JSON.parse(params.get("settings")||"{}")}catch{}
+const tabs={{ tabs|tojson }},target=tabs.find(t=>t.id===settings.target_tab),button=document.getElementById("go");
+document.getElementById("targetName").textContent=target?target.name:"Choose destination in Local settings";
+button.disabled=!target;
+button.onclick=()=>{if(target)parent.postMessage({type:"navigate",tab:target.id},location.origin)};
 </script>
 {% else %}
-<h2>{{ widget.name }}</h2><p>{{ widget.description }}</p><div class="result">This addon widget does not have a page configured yet.</div>
+<button type="button"><span>{{ widget.icon or "◈" }}</span><span>{{ widget.name }}</span><span class="sub">{{ widget.description }}</span></button>
 {% endif %}
 </body></html>
