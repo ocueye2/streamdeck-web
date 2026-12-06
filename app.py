@@ -669,7 +669,11 @@ def set_config():
             if not ADDON_ID_RE.match(str(widget.get("widget", ""))):
                 return jsonify({"ok": False, "error": "invalid widget id"}), 400
             size = widget.get("size") or {}
-            if int(size.get("w", 1)) not in range(1, 5) or int(size.get("h", 1)) not in range(1, 4):
+            try:
+                width, height = int(size.get("w", 1)), int(size.get("h", 1))
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": "invalid widget size"}), 400
+            if width not in range(1, 5) or height not in range(1, 4):
                 return jsonify({"ok": False, "error": "invalid widget size"}), 400
     cfg["version"] = 2
     cfg.setdefault("theme", "dark")
