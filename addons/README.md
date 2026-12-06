@@ -1,100 +1,114 @@
-# Addons
+# Addon development
 
-Every command is an addon, and addons are **Python**. Drop a folder here:
-`addons/<my_addon>/addon.json` + `main.py`.
+Addons provide standalone iframe pages. Each addon is a Python package folder under `addons/<id>/` with an `addon.json` manifest and `main.py`.
 
-## `addon.json`
+## Example layout
+
+```text
+addons/my_addon/
+├── addon.json
+├── main.py
+├── widgets/
+│   └── status.html
+└── static/
+    ├── style.css
+    └── app.js
+```
+
+## Manifest
 
 ```json
-{"id": "my_addon", "name": "My Addon", "version": "0.1.0",
- "description": "What it does.",
- "actions": [
-   {"id": "greet", "label": "Greet someone",
-    "args": [{"name": "name", "label": "Name", "type": "text",
-              "default": "world", "placeholder": "world"}]},
-   {"id": "status", "label": "Show status", "args": []}
- ],
- "settings": [
-   {"name": "api_key", "label": "API key", "type": "password",
-    "help": "Create one at example.com/settings."}
- ]}
+{
+  "id": "my_addon",
+  "name": "My Addon",
+  "version": "1.0.0",
+  "description": "A short description.",
+  "widgets": [
+    {
+      "id": "status",
+      "name": "Server status",
+      "description": "Shows server health",
+      "icon": "🖥️",
+      "page": "widgets/status.html",
+      "sizes": ["1x1", "2x1", "2x2"],
+      "default_size": "2x1"
+    }
+  ],
+  "actions": [
+    {"id": "refresh", "label": "Refresh", "args": []}
+  ],
+  "settings": []
+}
 ```
 
-- `actions[].args` are the arguments a button configures for that action
-  — the editor shows one field per arg, with its label, placeholder,
-  default and help text. `type` is `text`, `select` (with `options`),
-  `menu` (a picker of the deck's menus), or `json` (a text field holding
-  JSON, parsed before `run()` sees it).
-- `settings` are configured once per addon (Add-ons menu → Settings),
-  not per button. Passwords are never echoed back to the browser.
+Widget sizes use `WxH` grid units. The dashboard uses the manifest to populate the Add Widget side menu. The page is loaded in an iframe at:
 
-## `main.py`
+`/addons/my_addon/widgets/status`
+
+## Flask Blueprint
+
+An addon can export a Flask Blueprint named `bp` from `main.py`. The app mounts it at `/addons/<id>`.
 
 ```python
-def icon(action, args, settings):
-    # HTML for the button's icon. Return "" to fall back to the
-    # button's emoji icon. Called when a menu renders and after a
-    # press, so it can show live state — a temperature, a light's
-    # on/off — as the icon itself.
-    if action == "greet":
-        return f'<div style="font-size:17px;font-weight:800">Hi, {args["name"]}!</div>'
-    return '<span style="font-size:32px">👋</span>'
+from flask import Blueprint, jsonify
 
-def run(action, args, settings):
-    # What happens when the button is pressed. `args` is the button's
-    # configured arguments (defaults filled in); `settings` is the
-    # addon's saved settings. Return a string, or a dict:
-    #   {"ok": True, "message": "...", "result": "..."}
-    #   {"ok": False, "error": "..."}
-    #   {"navigate": "left"} / {"open_url": "https://..."}
-    if action == "greet":
-        return f"Hello, {args.get('name', 'world')}!"
-    return {"ok": False, "error": f"unknown action: {action}"}
+bp = Blueprint("my_addon", __name__)
+
+@bp.get("/")
+def info():
+    return jsonify({"id": "my_addon", "name": "My Addon"})
+
+@bp.get("/widgets")
+def widgets():
+    return jsonify([{"id": "status", "name": "Server status"}])
+
+@bp.get("/widgets/status")
+def status():
+    return "<h1>Server is online</h1>"
 ```
 
-`main.py` is re-imported fresh on every press and every icon render, so
-editing an addon takes effect without restarting the server. A function
-that raises is a failed press (or a missing icon), never a server error.
+If the addon does not export a Blueprint, the app creates standard info, widget, action, and static routes from the manifest. For a default widget page, set `page` in the manifest to a file inside the addon directory.
 
-## What run() returns goes on the button
+## Calling addon actions
 
-The return value is the button's **result**: it shows under the
-button's label (and in the toast) and is saved with the config, so it
-stays there until the button is pressed again. An addon that returns a
-temperature, a song title, or a test summary turns its button into a
-little live display.
+An iframe page can call its addon's action endpoint:
 
-- Return a plain string for the simple case — it is the message and
-  the result.
-- Or return a dict for control: `{"ok": true, "message": "…",
-  "result": "…"}` — `message` is the toast, `result` is what goes on
-  the button (if `result` is missing, `message` is used).
-  `{"ok": false, "error": "…"}` reports a failure.
-  `{"navigate": "left"}` moves to another menu;
-  `{"open_url": "https://…"}` opens a URL in a new tab.
+```javascript
+const response = await fetch("/addons/my_addon/actions/refresh", {
+  method: "POST",
+  headers: {"Content-Type": "application/json"},
+  body: JSON.stringify({host: "server"})
+});
+const result = await response.json();
+```
 
-Buttons call it as:
-`{"type": "addon", "addon": "my_addon", "action": "greet",
-  "params": {"name": "Carson"}}`
+For the standard action handler, `main.py` should define:
 
-## Built-in addons
+```python
+def run(action, args, settings):
+    if action == "refresh":
+        return {"ok": True, "message": "Refreshed"}
+    return {"ok": False, "error": "Unknown action"}
+```
 
-These ship with the app, and they are addons like any other — the core
-has no special cases for them:
+## Dashboard messages
 
-| addon | what it does |
-| --- | --- |
-| `command` | runs a shell command on the server device (30s timeout, AppImage library vars stripped) |
-| `navigate` | moves to another menu, in a direction |
-| `url` | opens a URL in a new tab |
-| `tests` | runs the app's pytest suite; the summary goes on the button |
-| `homeassistant` | Home Assistant services, scenes, scripts, state; the state icon shows the live value |
-| `example_addon` | the template above — copy it to make your own |
+Use `postMessage` for requests to the parent dashboard.
 
-## Installing from GitHub
+```javascript
+// Navigate to a tab
+parent.postMessage({type: "navigate", tab: "home"}, location.origin);
 
-Add-ons menu → paste a repo URL (`https://github.com/owner/repo`,
-`owner/repo`, or `.../tree/<branch>/<folder>` for an addon in a
-subfolder). The repo (or folder) must contain `addon.json` + `main.py`.
-Only install addons from repos you trust — addon code runs on this
-server, as the user the server runs as.
+// Save per-widget settings
+parent.postMessage({
+  type: "update-settings",
+  instance: new URLSearchParams(location.search).get("instance"),
+  settings: {mode: "compact"}
+}, location.origin);
+```
+
+The dashboard validates the sender iframe and message origin.
+
+## Security
+
+Addon Python code runs inside the main application process with the app user's permissions. A Flask Blueprint is a route organizer, not a security boundary. Only install addons you trust. Validate action input and do not expose secrets in widget HTML or JavaScript.
