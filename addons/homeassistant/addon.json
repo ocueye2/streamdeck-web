@@ -9,6 +9,8 @@
   ],
   "actions":[
     {"id":"service","label":"Call service","args":[{"name":"domain","label":"Domain","type":"text","default":"light"},{"name":"service","label":"Service","type":"text","default":"toggle"},{"name":"entity_id","label":"Entity ID","type":"text"},{"name":"data","label":"Extra service data (JSON)","type":"json"}]},
+    {"id":"scene","label":"Activate scene","args":[{"name":"entity_id","label":"Scene entity ID","type":"text"}]},
+    {"id":"script","label":"Run script","args":[{"name":"entity_id","label":"Script entity ID","type":"text"}]},
     {"id":"state","label":"Read entity state","args":[{"name":"entity_id","label":"Entity ID","type":"text"}]},
     {"id":"test","label":"Test connection","args":[]}
   ],
