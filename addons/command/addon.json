@@ -1,44 +1,23 @@
 {
   "id": "command",
   "name": "Run CLI command",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Run a configured command on the StreamDeck server.",
-  "actions": [
-    {
-      "id": "run",
-      "label": "Run command",
-      "args": [
-        {
-          "name": "command",
-          "label": "Command",
-          "type": "text",
-          "placeholder": "uname -a"
-        }
-      ]
-    }
-  ],
-  "widgets": [
-    {
-      "id": "command",
-      "name": "Run CLI command",
-      "description": "Run a command on the server.",
-      "icon": "⌘",
-      "sizes": [
-        "1x1",
-        "2x1",
-        "2x2"
-      ],
-      "default_size": "2x1"
-    }
-  ],
-  "settings": [
-    {
-      "name": "command",
-      "label": "Command",
-      "type": "textarea",
-      "placeholder": "uname -a",
-      "description": "Command executed when this widget is pressed.",
-      "scope": "local"
-    }
-  ]
+  "actions": [{"id":"run","label":"Run command","args":[]}],
+  "widgets": [{
+    "id":"command",
+    "name":"Run CLI command",
+    "description":"Run a configured command on the server.",
+    "icon":"⌘",
+    "sizes":["1x1","2x1","2x2"],
+    "default_size":"2x1"
+  }],
+  "settings": [{
+    "name":"command",
+    "label":"Command",
+    "type":"textarea",
+    "placeholder":"uname -a",
+    "description":"Command executed when this widget is pressed.",
+    "scope":"local"
+  }]
 }
