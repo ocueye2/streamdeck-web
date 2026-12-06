@@ -220,7 +220,7 @@ def run_manager(flask_app, host, port, data_dir, info_fn):
         try:
             info = info_fn() or {}
             ver = f"v{info['version']} · " if info.get("version") else ""
-            info_var.set(f"{ver}{info.get('menus', '?')} menus · "
+            info_var.set(f"{ver}{info.get('tabs', '?')} tabs · "
                          f"{info.get('addons', '?')} addons · "
                          f"data: {data_dir}")
         except Exception:
