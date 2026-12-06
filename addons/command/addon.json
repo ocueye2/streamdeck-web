@@ -30,5 +30,15 @@
       ],
       "default_size": "2x1"
     }
+  ],
+  "settings": [
+    {
+      "name": "command",
+      "label": "Command",
+      "type": "textarea",
+      "placeholder": "uname -a",
+      "description": "Command executed when this widget is pressed.",
+      "scope": "local"
+    }
   ]
 }

@@ -673,7 +673,7 @@ def set_config():
                 width, height = int(size.get("w", 1)), int(size.get("h", 1))
             except (TypeError, ValueError):
                 return jsonify({"ok": False, "error": "invalid widget size"}), 400
-            if width not in range(1, 5) or height not in range(1, 4):
+            if width not in range(1, 6) or height not in range(1, 4):
                 return jsonify({"ok": False, "error": "invalid widget size"}), 400
     cfg["version"] = 2
     cfg.setdefault("theme", "dark")
@@ -849,6 +849,8 @@ def get_addon_settings(addon_id):
     saved = addon_meta(addon_id).get("settings", {})
     fields = []
     for f in spec:
+        if f.get("scope", "global") != "global":
+            continue
         item = dict(f)
         if f.get("type") == "password":
             item["configured"] = bool(saved.get(f["name"]))
@@ -862,15 +864,33 @@ def set_addon_settings(addon_id):
     addons = {a.get("id"): a for a in load_addons()}
     if addon_id not in addons:
         return jsonify({"ok": False, "error": "addon not found"}), 404
-    spec = {f["name"]: f for f in (addons[addon_id].get("settings") or [])}
+    all_spec = {f["name"]: f for f in (addons[addon_id].get("settings") or [])}
+    spec = {name: field for name, field in all_spec.items()
+            if field.get("scope", "global") == "global"}
     body = request.get_json(force=True) or {}
     m = addon_meta(addon_id)
     saved = dict(m.get("settings", {}))
     for name, val in body.items():
+        if name in all_spec and name not in spec:
+            return jsonify({"ok": False, "error": f"{name} is a local widget setting"}), 400
         if name not in spec:
             continue
-        if spec[name].get("type") == "password" and val in ("", None):
-            continue  # empty password keeps the saved one
+        field = spec[name]
+        kind = field.get("type", "text")
+        if kind == "password" and val in ("", None):
+            continue
+        if kind == "number":
+            try:
+                val = float(val)
+            except (TypeError, ValueError):
+                return jsonify({"ok": False, "error": f"{name} must be a number"}), 400
+        elif kind == "checkbox":
+            val = bool(val)
+        elif kind == "json" and isinstance(val, str):
+            try:
+                val = json.loads(val) if val.strip() else {}
+            except ValueError:
+                return jsonify({"ok": False, "error": f"{name} must be valid JSON"}), 400
         saved[name] = val
     m["settings"] = saved
     save_addon_meta(addon_id, m)

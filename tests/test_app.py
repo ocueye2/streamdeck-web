@@ -31,10 +31,15 @@ def test_legacy_config_migrates_to_widgets():
     assert len(cfg["tabs"][0]["widgets"]) == 2
     assert {w["widget"] for w in cfg["tabs"][0]["widgets"]} == {"command", "move_to_tab"}
 
-def test_config_rejects_bad_widget_size():
+def test_config_rejects_bad_widget_size(tmp_path, monkeypatch):
+    import app as appmod
+    monkeypatch.setattr(appmod, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(appmod, "CONFIG_FILE", tmp_path / "config.json")
     cfg = c.get("/api/config").json
     cfg["tabs"][0]["widgets"][0]["size"] = {"w": "wide", "h": 1}
     assert c.post("/api/config", json=cfg).status_code == 400
+    cfg["tabs"][0]["widgets"][0]["size"] = {"w": 5, "h": 1}
+    assert c.post("/api/config", json=cfg).json["ok"] is True
 
 def test_command_press():
     r = c.post("/api/press", json={"action": {"type": "command", "command": "echo hi"}})
@@ -66,13 +71,29 @@ def test_addon_action_endpoint():
     assert r.json["ok"] is True
     assert "widget" in r.json["stdout"]
 
+
+def test_addon_global_settings_api_and_scope_validation(tmp_path, monkeypatch):
+    import app as appmod
+    monkeypatch.setattr(appmod, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(appmod, "ADDON_META_DIR", tmp_path / "addons-meta")
+    r = c.get("/api/addons/homeassistant/settings")
+    assert r.status_code == 200
+    assert {f["name"] for f in r.json["fields"]} == {"ha_url", "ha_token"}
+    saved = c.post("/api/addons/homeassistant/settings",
+                   json={"ha_url": "http://ha.local:8123", "ha_token": "test-token"})
+    assert saved.status_code == 200 and saved.json["ok"] is True
+    denied = c.post("/api/addons/command/settings",
+                    json={"command": "echo unsafe"})
+    assert denied.status_code == 400
+
 def test_index_is_iframe_dashboard():
     html = c.get("/").text
     assert 'id="grid"' in html
-    assert 'id="side"' in html
+    assert 'id="addonList"' in html
     assert 'iframe' in html
-    assert 'id="addWidget"' in html
-    assert 'addEventListener("message"' in html
+    assert 'id="settingsDialog"' in html
+    assert 'id="globalTab"' in html
+    assert 'id="localTab"' in html
 
 def test_health_reports_version():
     assert c.get("/health").json["version"] == (ROOT / "VERSION").read_text().strip()
